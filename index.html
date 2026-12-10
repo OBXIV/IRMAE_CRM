@@ -1758,7 +1758,7 @@
         <div class="num" id="mail-summary-count">0</div>
         <div class="lbl">Mailers to Send</div>
       </div>
-      <div class="partner-summary actionable" id="mail-heldback-card" onclick="toggleMailHeldBack()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleMailHeldBack();}" role="button" tabindex="0" title="Clients with more than one loan but no verified primary residence">
+      <div class="partner-summary actionable" id="mail-heldback-card" onclick="toggleMailHeldBack()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleMailHeldBack();}" role="button" tabindex="0" title="Clients with more than one loan and no mailable primary residence or owner mailing address">
         <div class="num" id="mail-summary-heldback">0</div>
         <div class="lbl">Held Back</div>
       </div>
@@ -3999,6 +3999,7 @@
   let mailOwnershipFilter = 'all';
   let mailYearFilter = 'all';
   let mailHeldBackOnly = false;
+  const MAIL_RULE_TEXT = 'Clients with more than one loan get one mailer: at their newest primary residence that is Verified or held in a trust or LLC, or, if they only have investment loans, at their owner mailing address.';
 
   function matchesMailScope(c) {
     const status = clientOwnership(c);
@@ -4384,10 +4385,23 @@
     return households;
   }
 
-  function verifiedPrimaryLoan(loans) {
-    return loans
-      .filter(loan => String(loan.proptype || '').trim().toUpperCase() === 'O' && clientOwnership(loan) === 'verified')
-      .sort(compareLoansNewestFirst)[0] || null;
+  // A trust or LLC on title still means the client owns the home.
+  const MAILABLE_PRIMARY_STATUSES = ['verified', 'trust', 'entity'];
+
+  function isPrimaryLoan(loan) {
+    return String(loan.proptype || '').trim().toUpperCase() === 'O';
+  }
+
+  // Where a client with several loans gets their one mailer: the newest primary
+  // that is Verified or held in a trust or LLC; for a client with no primary
+  // loans at all, the newest owner mailing address on their other loans.
+  function mailTargetLoan(loans) {
+    const primary = loans
+      .filter(loan => isPrimaryLoan(loan) && MAILABLE_PRIMARY_STATUSES.includes(clientOwnership(loan)))
+      .sort(compareLoansNewestFirst)[0];
+    if (primary) return primary;
+    if (loans.some(isPrimaryLoan)) return null;
+    return loans.filter(loan => isNonPrimary(loan.proptype) && hasMailingAddress(loan)).sort(compareLoansNewestFirst)[0] || null;
   }
 
   function hasLivingBorrower(c) {
@@ -4395,8 +4409,8 @@
   }
 
   // One mailer per borrower. A borrower with several loans is mailed only at
-  // their newest Verified primary residence; without one they are held back
-  // (listed separately) instead of mailed at a rental or an unverified address.
+  // mailTargetLoan; without one they are held back (listed separately) instead
+  // of mailed at a rental or an unverified address.
   function getMailMergeRecords() {
     const excludeNlor = document.getElementById('mailExcludeNlor')?.checked;
     const excludeDeceased = document.getElementById('mailExcludeDeceased')?.checked;
@@ -4410,7 +4424,7 @@
     mailHouseholds().forEach(loans => {
       let c = loans[0];
       if (loans.length > 1) {
-        c = verifiedPrimaryLoan(loans);
+        c = mailTargetLoan(loans);
         if (!c) {
           const inScope = loans.some(matchesMailScope);
           const allSold = loans.every(loan => clientOwnership(loan) === 'nlor');
@@ -4482,8 +4496,8 @@
     document.getElementById('mail-summary-heldback').textContent = heldBack.length;
     document.getElementById('mail-heldback-card').classList.toggle('active', mailHeldBackOnly);
     document.getElementById('mailRuleNote').textContent = heldBack.length
-      ? `Clients with more than one loan get one mailer, at their newest Verified primary residence. ${heldBack.length} ${heldBack.length === 1 ? 'has' : 'have'} no verified primary yet and ${heldBack.length === 1 ? 'is' : 'are'} held back.`
-      : 'Clients with more than one loan get one mailer, at their newest Verified primary residence.';
+      ? `${MAIL_RULE_TEXT} ${heldBack.length} ${heldBack.length === 1 ? 'client has' : 'clients have'} neither yet and ${heldBack.length === 1 ? 'is' : 'are'} held back.`
+      : MAIL_RULE_TEXT;
 
     const body = document.getElementById('mailMergeBody');
     const empty = document.getElementById('mailMergeEmptyState');
@@ -4493,11 +4507,11 @@
       empty.style.display = heldBack.length ? 'none' : 'block';
       empty.querySelector('p').textContent = 'Every client with more than one loan has a verified primary residence.';
       heldBack.forEach(loans => {
-        const primaries = loans.filter(loan => String(loan.proptype || '').trim().toUpperCase() === 'O').sort(compareLoansNewestFirst);
+        const primaries = loans.filter(isPrimaryLoan).sort(compareLoansNewestFirst);
         const shown = primaries[0] || loans[0];
         const reason = primaries.length
           ? `Primary residence not verified · ${loans.length} loans`
-          : `No primary residence on file · ${loans.length} loans`;
+          : `No primary residence and no owner mailing address · ${loans.length} loans`;
         const tr = document.createElement('tr');
         tr.className = 'clickable-row';
         tr.tabIndex = 0;
@@ -4519,7 +4533,7 @@
     rows.forEach(r => {
       const tr = document.createElement('tr');
       tr.innerHTML = `
-        <td><div class="primary">${esc(r.recipient)}</div>${r.loanCount > 1 ? `<div class="sub">Primary residence · ${r.loanCount} loans</div>` : ''}</td>
+        <td><div class="primary">${esc(r.recipient)}</div>${r.loanCount > 1 ? `<div class="sub">${r.mailing ? 'Owner mailing address' : 'Primary residence'} · ${r.loanCount} loans</div>` : ''}</td>
         <td>${esc(r.address) || '<span class="sub">—</span>'}${r.mailing ? ' <span class="sub">(mailing)</span>' : ''}</td>
         <td>${esc(r.cityLine) || '<span class="sub">—</span>'}</td>
         <td>${ownershipStatusBadge(r.status) || '<span class="badge badge-unverified">Unverified</span>'}</td>`;
@@ -6203,6 +6217,20 @@
     behind: 'Behind the scenes'
   };
   const RELEASE_NOTES = [
+    {
+      id: '2026-12-09-mailers-trust-investors',
+      date: '2026-12-09',
+      title: 'Mailers: trusts, LLCs, and investors',
+      summary: [
+        'Clients whose home is held in a trust or LLC now get their mailer at that home instead of being held back.',
+        'Clients with only rental or second-home loans get one mailer at their owner mailing address, when one is on file.'
+      ],
+      details: [
+        ['improved', 'For clients with several loans, a primary residence held in a trust or LLC now counts the same as Verified, and the newest one is used.'],
+        ['improved', 'Clients with no primary residence loan, only rentals or second homes, are mailed once at the owner mailing address on their newest loan that has one.'],
+        ['improved', 'Held Back now only lists clients with no usable home or mailing address, and says which one is missing.']
+      ]
+    },
     {
       id: '2026-12-09-mailers-one-per-client',
       date: '2026-12-09',

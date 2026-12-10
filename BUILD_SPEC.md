@@ -97,7 +97,7 @@ Identity and contact
 Property and address
 - `address` — street line (the anchor for ownership lookups)
 - `city`, `state`, `zip`, `county` — used for county routing; may be enriched
-- `mailingaddress`, `mailingcity`, `mailingstate`, `mailingzip` — owner's mailing address, shown and used only when `proptype` is `2nd`, `IP`, or legacy `Inv`. Mailers use it instead of the property address for a client with that single loan; the backend never reads it. Mailers send one piece per client (loans grouped like Loan History): a client with several loans is mailed only at their newest Verified primary (`O`) loan, and one with no verified primary is held back and listed under Held Back
+- `mailingaddress`, `mailingcity`, `mailingstate`, `mailingzip` — owner's mailing address, shown and used only when `proptype` is `2nd`, `IP`, or legacy `Inv`. Mailers use it instead of the property address for a client with that single loan; the backend never reads it. Mailers send one piece per client (loans grouped like Loan History): a client with several loans is mailed only at their newest primary (`O`) loan whose ownership is Verified, Trust, or Entity; a client with no primary loans is mailed at the newest owner mailing address on their other loans; anyone else is held back and listed under Held Back
 
 Pipeline
 - `closing` — closing date (indexed)
