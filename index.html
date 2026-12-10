@@ -483,6 +483,7 @@
     .mailmerge-toggles { display: flex; flex-direction: column; gap: 6px; }
     .mailmerge-summary-grid { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; margin: 16px 0; }
     .mailmerge-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-left: auto; }
+    .mailmerge-rule-note { color: var(--muted); font-size: 0.84rem; line-height: 1.45; margin: -4px 0 12px; }
     .partner-summary.actionable { cursor: pointer; transition: border-color .15s, background .15s; }
     .partner-summary.actionable.active { border-color: rgba(251, 146, 60, 0.6); background: rgba(251, 146, 60, 0.08); }
     tr.clickable-row { cursor: pointer; }
@@ -1755,7 +1756,11 @@
     <div class="mailmerge-summary-grid">
       <div class="partner-summary">
         <div class="num" id="mail-summary-count">0</div>
-        <div class="lbl">Mailable Records</div>
+        <div class="lbl">Mailers to Send</div>
+      </div>
+      <div class="partner-summary actionable" id="mail-heldback-card" onclick="toggleMailHeldBack()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleMailHeldBack();}" role="button" tabindex="0" title="Clients with more than one loan but no verified primary residence">
+        <div class="num" id="mail-summary-heldback">0</div>
+        <div class="lbl">Held Back</div>
       </div>
       <div class="partner-summary actionable" id="mail-review-card" onclick="openAddressReviewPage()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openAddressReviewPage();}" role="button" tabindex="0" title="Open the Address Review worklist">
         <div class="num" id="mail-summary-missing">0</div>
@@ -1766,6 +1771,7 @@
         <button class="btn btn-export" onclick="exportMailMergeLabels()">⬇ Export Avery 5160 Labels (HTML)</button>
       </div>
     </div>
+    <p class="mailmerge-rule-note" id="mailRuleNote"></p>
 
     <div class="referral-table-wrap">
       <table class="referral-table">
@@ -3992,6 +3998,7 @@
   // ── Mail Merge ───────────────────────────────────────────
   let mailOwnershipFilter = 'all';
   let mailYearFilter = 'all';
+  let mailHeldBackOnly = false;
 
   function matchesMailScope(c) {
     const status = clientOwnership(c);
@@ -4364,6 +4371,32 @@
     return names.map(p => [p.first, p.last].filter(Boolean).join(' ')).join(' & ');
   }
 
+  // Each borrower's loans, grouped the same way as Loan History and the dashboard.
+  function mailHouseholds() {
+    const covered = new Set();
+    const households = [];
+    sortedClients().forEach(c => {
+      if (covered.has(c.id)) return;
+      const loans = relatedLoansForClient(c).filter(loan => !covered.has(loan.id));
+      loans.forEach(loan => covered.add(loan.id));
+      households.push(loans);
+    });
+    return households;
+  }
+
+  function verifiedPrimaryLoan(loans) {
+    return loans
+      .filter(loan => String(loan.proptype || '').trim().toUpperCase() === 'O' && clientOwnership(loan) === 'verified')
+      .sort(compareLoansNewestFirst)[0] || null;
+  }
+
+  function hasLivingBorrower(c) {
+    return [1,2,3,4].some(n => (c['borrower' + n + 'first'] || c['borrower' + n + 'last']) && !c['deceased' + n]);
+  }
+
+  // One mailer per borrower. A borrower with several loans is mailed only at
+  // their newest Verified primary residence; without one they are held back
+  // (listed separately) instead of mailed at a rental or an unverified address.
   function getMailMergeRecords() {
     const excludeNlor = document.getElementById('mailExcludeNlor')?.checked;
     const excludeDeceased = document.getElementById('mailExcludeDeceased')?.checked;
@@ -4372,14 +4405,24 @@
 
     const seen = new Set();
     const rows = [];
+    const heldBack = [];
 
-    sortedClients().forEach(c => {
+    mailHouseholds().forEach(loans => {
+      let c = loans[0];
+      if (loans.length > 1) {
+        c = verifiedPrimaryLoan(loans);
+        if (!c) {
+          const inScope = loans.some(matchesMailScope);
+          const allSold = loans.every(loan => clientOwnership(loan) === 'nlor');
+          const anyLiving = loans.some(hasLivingBorrower);
+          if (inScope && !(excludeNlor && allSold) && !(excludeDeceased && !anyLiving)) heldBack.push(loans);
+          return;
+        }
+      }
       const status = clientOwnership(c);
       if (!matchesMailScope(c)) return;
       if (excludeNlor && status === 'nlor') return;
-
-      const livingExists = [1,2,3,4].some(n => (c['borrower' + n + 'first'] || c['borrower' + n + 'last']) && !c['deceased' + n]);
-      if (excludeDeceased && !livingExists) return;
+      if (excludeDeceased && !hasLivingBorrower(c)) return;
 
       const mailing = isNonPrimary(c.proptype) && hasMailingAddress(c);
       const address = String((mailing ? c.mailingaddress : c.address) || '').trim();
@@ -4403,11 +4446,17 @@
         address, city, state, zip,
         mailing,
         status,
+        loanCount: loans.length,
         cityLine: [city, state].filter(Boolean).join(', ') + (zip ? ' ' + zip : '')
       });
     });
 
-    return { rows };
+    return { rows, heldBack };
+  }
+
+  function toggleMailHeldBack() {
+    mailHeldBackOnly = !mailHeldBackOnly;
+    renderMailMergePage();
   }
 
   function renderMailMergePage() {
@@ -4427,20 +4476,50 @@
         ${esc(btn.label)}
       </button>`).join('');
 
-    const { rows } = getMailMergeRecords();
+    const { rows, heldBack } = getMailMergeRecords();
     document.getElementById('mail-summary-count').textContent = rows.length;
     document.getElementById('mail-summary-missing').textContent = addressReviewQueue('all').length;
+    document.getElementById('mail-summary-heldback').textContent = heldBack.length;
+    document.getElementById('mail-heldback-card').classList.toggle('active', mailHeldBackOnly);
+    document.getElementById('mailRuleNote').textContent = heldBack.length
+      ? `Clients with more than one loan get one mailer, at their newest Verified primary residence. ${heldBack.length} ${heldBack.length === 1 ? 'has' : 'have'} no verified primary yet and ${heldBack.length === 1 ? 'is' : 'are'} held back.`
+      : 'Clients with more than one loan get one mailer, at their newest Verified primary residence.';
 
     const body = document.getElementById('mailMergeBody');
     const empty = document.getElementById('mailMergeEmptyState');
     body.innerHTML = '';
+
+    if (mailHeldBackOnly) {
+      empty.style.display = heldBack.length ? 'none' : 'block';
+      empty.querySelector('p').textContent = 'Every client with more than one loan has a verified primary residence.';
+      heldBack.forEach(loans => {
+        const primaries = loans.filter(loan => String(loan.proptype || '').trim().toUpperCase() === 'O').sort(compareLoansNewestFirst);
+        const shown = primaries[0] || loans[0];
+        const reason = primaries.length
+          ? `Primary residence not verified · ${loans.length} loans`
+          : `No primary residence on file · ${loans.length} loans`;
+        const tr = document.createElement('tr');
+        tr.className = 'clickable-row';
+        tr.tabIndex = 0;
+        tr.title = 'Open this loan to verify the primary residence';
+        tr.addEventListener('click', () => openClientDrawer(shown.id, false));
+        tr.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openClientDrawer(shown.id, false); } });
+        tr.innerHTML = `
+          <td><div class="primary">${esc(householdRecipient(shown))}</div></td>
+          <td>${esc(fullAddress(shown)) || '<span class="sub">—</span>'}</td>
+          <td><span class="sub">${esc(reason)}</span></td>
+          <td>${ownershipStatusBadge(clientOwnership(shown)) || '<span class="badge badge-unverified">Unverified</span>'}</td>`;
+        body.appendChild(tr);
+      });
+      return;
+    }
 
     empty.style.display = rows.length ? 'none' : 'block';
     empty.querySelector('p').textContent = 'No mailable records match the current filters.';
     rows.forEach(r => {
       const tr = document.createElement('tr');
       tr.innerHTML = `
-        <td><div class="primary">${esc(r.recipient)}</div></td>
+        <td><div class="primary">${esc(r.recipient)}</div>${r.loanCount > 1 ? `<div class="sub">Primary residence · ${r.loanCount} loans</div>` : ''}</td>
         <td>${esc(r.address) || '<span class="sub">—</span>'}${r.mailing ? ' <span class="sub">(mailing)</span>' : ''}</td>
         <td>${esc(r.cityLine) || '<span class="sub">—</span>'}</td>
         <td>${ownershipStatusBadge(r.status) || '<span class="badge badge-unverified">Unverified</span>'}</td>`;
@@ -6124,6 +6203,21 @@
     behind: 'Behind the scenes'
   };
   const RELEASE_NOTES = [
+    {
+      id: '2026-12-09-mailers-one-per-client',
+      date: '2026-12-09',
+      title: 'One mailer per client',
+      summary: [
+        'Clients with more than one loan now get one mailer, sent to their newest verified primary residence instead of a rental or an old address.',
+        'Clients without a verified primary residence are held back. The Held Back box on Mailers lists them so you can verify their home.'
+      ],
+      details: [
+        ['improved', 'Mailers send one piece per client. When a client has several loans (a home plus rentals or second homes, or several refinances), the mailer goes to their newest primary residence marked Verified.'],
+        ['new', 'Held Back box on the Mailers page lists clients with several loans but no verified primary residence. Click one to open the loan and verify it; once verified, they join the mailing list.'],
+        ['improved', 'Rows for clients with several loans say Primary residence and how many loans they have, and Mailable Records is now Mailers to Send.'],
+        ['improved', 'Clients with a single loan are mailed as before, including the owner mailing address for a single rental or second home.']
+      ]
+    },
     {
       id: '2026-10-24-release-notes',
       date: '2026-10-24',
