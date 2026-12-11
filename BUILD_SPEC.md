@@ -162,6 +162,7 @@ Registry: `functions/src/providers/index.js`. Each provider exposes `lookupOwner
 2. Register it in `PROVIDERS`.
 3. Add the slug to `SUPPORTED_COUNTIES` and city/zip entries in `config.js`.
 4. Validate with `functions/tools/tryAddress.js` before trusting nightly writes.
+5. Mirror the city and zip entries in `index.html` (`VERIFIABLE_COUNTY_CITIES` / `VERIFIABLE_COUNTY_ZIPS`), which drive the Mailers county filter.
 
 ### Breakage alerting
 If a county returns an owner on zero of at least `ALERT_MIN_SAMPLE` (5) routed lookups in a run, the provider is treated as broken. The run emits `logger.error('[ownership][ALERT] ...')` and writes `/systemHealth/ownership`. Two notification paths:

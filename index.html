@@ -1750,6 +1750,7 @@
         <label class="cosigner-check"><input type="checkbox" id="mailExcludeDeceased" checked onchange="renderMailMergePage()" /> Exclude deceased-only households</label>
         <label class="cosigner-check"><input type="checkbox" id="mailRequireAddress" checked onchange="renderMailMergePage()" /> Require mailing address</label>
         <label class="cosigner-check"><input type="checkbox" id="mailDedupeAddress" onchange="renderMailMergePage()" /> One label per address</label>
+        <label class="cosigner-check"><input type="checkbox" id="mailVerifiableCountiesOnly" checked onchange="renderMailMergePage()" /> Ada &amp; Canyon counties only (where ownership is verified)</label>
       </div>
     </div>
 
@@ -4388,6 +4389,28 @@
   // A trust or LLC on title still means the client owns the home.
   const MAILABLE_PRIMARY_STATUSES = ['verified', 'trust', 'entity'];
 
+  // The counties the nightly ownership check can verify. Mirrors CITY_COUNTY,
+  // ZIP_COUNTY and the explicit county rule in functions/src (config.js,
+  // countyRouter.js); add a county in both places.
+  const VERIFIABLE_COUNTY_CITIES = {
+    boise: 'ada', 'boise city': 'ada', 'garden city': 'ada', meridian: 'ada', eagle: 'ada', star: 'ada', kuna: 'ada',
+    nampa: 'canyon', caldwell: 'canyon', middleton: 'canyon', greenleaf: 'canyon', wilder: 'canyon', notus: 'canyon', parma: 'canyon', melba: 'canyon'
+  };
+  const VERIFIABLE_COUNTY_ZIPS = {
+    '83702': 'ada', '83703': 'ada', '83704': 'ada', '83705': 'ada', '83706': 'ada', '83709': 'ada', '83712': 'ada', '83713': 'ada',
+    '83714': 'ada', '83716': 'ada', '83646': 'ada', '83642': 'ada', '83669': 'ada', '83634': 'ada', '83616': 'ada',
+    '83605': 'canyon', '83607': 'canyon', '83651': 'canyon', '83686': 'canyon', '83687': 'canyon', '83644': 'canyon',
+    '83660': 'canyon', '83626': 'canyon', '83655': 'canyon'
+  };
+
+  function verifiableCounty({ city, zip, county }) {
+    const explicit = String(county || '').trim().toLowerCase();
+    if (explicit === 'ada' || explicit === 'canyon') return explicit;
+    return VERIFIABLE_COUNTY_CITIES[String(city || '').trim().toLowerCase()]
+      || VERIFIABLE_COUNTY_ZIPS[String(zip || '').trim().slice(0, 5)]
+      || null;
+  }
+
   function isPrimaryLoan(loan) {
     return String(loan.proptype || '').trim().toUpperCase() === 'O';
   }
@@ -4416,10 +4439,12 @@
     const excludeDeceased = document.getElementById('mailExcludeDeceased')?.checked;
     const requireAddress = document.getElementById('mailRequireAddress')?.checked;
     const dedupe = document.getElementById('mailDedupeAddress')?.checked;
+    const countiesOnly = document.getElementById('mailVerifiableCountiesOnly')?.checked;
 
     const seen = new Set();
     const rows = [];
     const heldBack = [];
+    let outsideCounties = 0;
 
     mailHouseholds().forEach(loans => {
       let c = loans[0];
@@ -4429,7 +4454,8 @@
           const inScope = loans.some(matchesMailScope);
           const allSold = loans.every(loan => clientOwnership(loan) === 'nlor');
           const anyLiving = loans.some(hasLivingBorrower);
-          if (inScope && !(excludeNlor && allSold) && !(excludeDeceased && !anyLiving)) heldBack.push(loans);
+          const inCounties = !countiesOnly || loans.some(verifiableCounty);
+          if (inScope && inCounties && !(excludeNlor && allSold) && !(excludeDeceased && !anyLiving)) heldBack.push(loans);
           return;
         }
       }
@@ -4445,6 +4471,10 @@
       const zip = String((mailing ? c.mailingzip : c.zip) || '').trim();
       const hasAddress = !!(address && (city || zip));
       if (!hasAddress && requireAddress) return;
+      if (countiesOnly && !verifiableCounty({ city, zip, county: mailing ? '' : c.county })) {
+        outsideCounties++;
+        return;
+      }
 
       if (dedupe && hasAddress) {
         const key = `${address}|${city}|${state}|${zip}`.toLowerCase();
@@ -4465,7 +4495,7 @@
       });
     });
 
-    return { rows, heldBack };
+    return { rows, heldBack, outsideCounties, countiesOnly };
   }
 
   function toggleMailHeldBack() {
@@ -4490,14 +4520,16 @@
         ${esc(btn.label)}
       </button>`).join('');
 
-    const { rows, heldBack } = getMailMergeRecords();
+    const { rows, heldBack, outsideCounties, countiesOnly } = getMailMergeRecords();
     document.getElementById('mail-summary-count').textContent = rows.length;
     document.getElementById('mail-summary-missing').textContent = addressReviewQueue('all').length;
     document.getElementById('mail-summary-heldback').textContent = heldBack.length;
     document.getElementById('mail-heldback-card').classList.toggle('active', mailHeldBackOnly);
-    document.getElementById('mailRuleNote').textContent = heldBack.length
-      ? `${MAIL_RULE_TEXT} ${heldBack.length} ${heldBack.length === 1 ? 'client has' : 'clients have'} neither yet and ${heldBack.length === 1 ? 'is' : 'are'} held back.`
-      : MAIL_RULE_TEXT;
+    document.getElementById('mailRuleNote').textContent = [
+      MAIL_RULE_TEXT,
+      heldBack.length ? `${heldBack.length} ${heldBack.length === 1 ? 'client has' : 'clients have'} neither yet and ${heldBack.length === 1 ? 'is' : 'are'} held back.` : '',
+      countiesOnly ? `Showing Ada and Canyon counties only; ${outsideCounties} ${outsideCounties === 1 ? 'mailer' : 'mailers'} elsewhere hidden.` : ''
+    ].filter(Boolean).join(' ');
 
     const body = document.getElementById('mailMergeBody');
     const empty = document.getElementById('mailMergeEmptyState');
@@ -6217,6 +6249,19 @@
     behind: 'Behind the scenes'
   };
   const RELEASE_NOTES = [
+    {
+      id: '2026-12-10-mailers-county-filter',
+      date: '2026-12-10',
+      title: 'Mailers: Ada and Canyon counties',
+      summary: [
+        'A new "Ada & Canyon counties only" box on Mailers, on by default, limits this year\'s mailers to the counties where the CRM verifies ownership. Uncheck it to see everyone.'
+      ],
+      details: [
+        ['new', '"Ada & Canyon counties only" checkbox on the Mailers page, on by default. It keeps the list to the two counties where the nightly check confirms who owns each home.'],
+        ['new', 'The note under the totals says how many mailers outside those counties are hidden; unchecking the box shows them again.'],
+        ['improved', 'The county comes from the address actually being mailed, using the same city and zip rules as the nightly ownership check.']
+      ]
+    },
     {
       id: '2026-12-09-mailers-trust-investors',
       date: '2026-12-09',

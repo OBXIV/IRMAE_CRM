@@ -191,6 +191,7 @@ Backstops independent of Cloud Monitoring:
 3. Add the slug to `SUPPORTED_COUNTIES` and add `CITY_COUNTY` / `ZIP_COUNTY` entries in `config.js`.
 4. Validate with `npm run try -- "<address>"`.
 5. Add a test in `functions/test/`, run `npm test`, then deploy.
+6. Add the same cities and zips to `VERIFIABLE_COUNTY_CITIES` / `VERIFIABLE_COUNTY_ZIPS` in `index.html` (and the county to `verifiableCounty`), so the Mailers "Ada & Canyon counties only" filter includes it; rename that checkbox once it covers more than two counties.
 
 ### Add release notes (every release)
 Release notes live in `RELEASE_NOTES` in `index.html`, newest first, and feed two views:

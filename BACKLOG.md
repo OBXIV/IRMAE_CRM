@@ -30,5 +30,5 @@ Priority: P0 broken in production · P1 needed soon · P2 cleanup / hardening
 
 ### Later
 - [ ] Firebase Hosting + Firestore + Vite migration (see FUTURE_MIGRATION_NOTES.md).
-- [ ] Counties beyond Ada and Canyon.
+- [ ] **Counties beyond Ada and Canyon (planned for 2027: all Idaho counties).** Needs a provider per county for the nightly ownership check, plus the matching city and zip entries in `index.html` so the Mailers county filter (on by default, Ada and Canyon only for 2026 mailers) includes them. Steps in DOCUMENTATION.md, Add a new county.
 - [ ] Access model beyond two hardcoded emails.
