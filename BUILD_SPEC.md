@@ -131,6 +131,8 @@ User preferences
 
 The dashboard deduplicates raw records into "current rows" before counting. The snapshot script reproduces this dedup so morning counts match the UI exactly.
 
+**Needs Follow-up** (dashboard filter and count, Mailers filter, snapshot `needsFollowup`) is judged per client, not per loan: a client is off the list when any of their primary-residence loans is Verified, Trust, or Entity (the same homes the mailers use); a client with no primary loan is judged by their newest loan. Each row's badge still shows its own loan's status.
+
 ---
 
 ## 6. Backend Pipeline (Nightly Ownership Check)

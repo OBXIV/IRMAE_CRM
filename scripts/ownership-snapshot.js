@@ -182,6 +182,20 @@ function clientOwnership(c) {
 }
 // ---- end verbatim block ----------------------------------------------------
 
+// Same rule as clientNeedsFollowup in index.html (there relatedLoansForClient is
+// a cached wrapper around computeRelatedLoansForClient). Keep the two in step.
+const CONFIRMED_HOME_STATUSES = ['verified', 'trust', 'entity'];
+function isPrimaryLoan(loan) {
+  return String(loan.proptype || '').trim().toUpperCase() === 'O';
+}
+function clientNeedsFollowup(c) {
+  const loans = computeRelatedLoansForClient(c);
+  const primaries = loans.filter(isPrimaryLoan);
+  if (primaries.length) return !primaries.some(loan => CONFIRMED_HOME_STATUSES.includes(clientOwnership(loan)));
+  const newest = loans.slice().sort(compareLoansNewestFirst)[0] || c;
+  return !CONFIRMED_HOME_STATUSES.includes(clientOwnership(newest));
+}
+
 function loadClients(fileArg) {
   let raw;
   if (fileArg) {
@@ -221,7 +235,7 @@ function computeSnapshot() {
     rawRecords: clients.length,
     currentRows: rows.length,
     ownership: buckets,
-    needsFollowup: rows.length - buckets.verified,
+    needsFollowup: rows.filter(clientNeedsFollowup).length,
     addressEnriched: enriched,
     addressNeedsReview: needsReview
   };

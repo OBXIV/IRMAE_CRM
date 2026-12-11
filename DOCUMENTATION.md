@@ -255,7 +255,7 @@ Edit `functions/src/config.js`: `REQUEST_DELAY_MS`, `REQUEST_TIMEOUT_MS`, `RECHE
 ## 10. Invariants (do not break)
 
 - A failed or indeterminate county lookup must never overwrite an existing `ownershipStatus`.
-- The snapshot dedup logic in `scripts/ownership-snapshot.js` is copied verbatim from `index.html`; if the dashboard grouping changes, update both together or counts will diverge.
+- The snapshot dedup logic in `scripts/ownership-snapshot.js` is copied verbatim from `index.html`, and its `clientNeedsFollowup` mirrors the app's; if the dashboard grouping or the follow-up rule changes, update both together or counts will diverge.
 - GitHub never stores client data. Only code and the rate snapshot are committed.
 - Rules in the Console are authoritative; the committed file is documentation and must be published to take effect.
 

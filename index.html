@@ -3051,7 +3051,7 @@
   function matchesOwnershipFilter(c) {
     if (activeOwnershipFilter === 'all') return true;
     const status = clientOwnership(c);
-    if (activeOwnershipFilter === 'followup') return status !== 'verified';
+    if (activeOwnershipFilter === 'followup') return clientNeedsFollowup(c);
     return status === activeOwnershipFilter;
   }
 
@@ -4004,7 +4004,7 @@
 
   function matchesMailScope(c) {
     const status = clientOwnership(c);
-    if (mailOwnershipFilter === 'followup' && status === 'verified') return false;
+    if (mailOwnershipFilter === 'followup' && !clientNeedsFollowup(c)) return false;
     if (mailOwnershipFilter !== 'all' && mailOwnershipFilter !== 'followup' && status !== mailOwnershipFilter) return false;
     if (mailYearFilter !== 'all' && closingYear(c) !== mailYearFilter) return false;
     return true;
@@ -4387,7 +4387,7 @@
   }
 
   // A trust or LLC on title still means the client owns the home.
-  const MAILABLE_PRIMARY_STATUSES = ['verified', 'trust', 'entity'];
+  const CONFIRMED_HOME_STATUSES = ['verified', 'trust', 'entity'];
 
   // The counties the nightly ownership check can verify. Mirrors CITY_COUNTY,
   // ZIP_COUNTY and the explicit county rule in functions/src (config.js,
@@ -4415,12 +4415,23 @@
     return String(loan.proptype || '').trim().toUpperCase() === 'O';
   }
 
+  // A client needs ownership follow-up unless their home is confirmed: one of
+  // their primary-residence loans is Verified, Trust, or LLC (the same homes the
+  // mailers use). With no primary loan, their newest loan decides.
+  function clientNeedsFollowup(c) {
+    const loans = relatedLoansForClient(c);
+    const primaries = loans.filter(isPrimaryLoan);
+    if (primaries.length) return !primaries.some(loan => CONFIRMED_HOME_STATUSES.includes(clientOwnership(loan)));
+    const newest = loans.slice().sort(compareLoansNewestFirst)[0] || c;
+    return !CONFIRMED_HOME_STATUSES.includes(clientOwnership(newest));
+  }
+
   // Where a client with several loans gets their one mailer: the newest primary
   // that is Verified or held in a trust or LLC; for a client with no primary
   // loans at all, the newest owner mailing address on their other loans.
   function mailTargetLoan(loans) {
     const primary = loans
-      .filter(loan => isPrimaryLoan(loan) && MAILABLE_PRIMARY_STATUSES.includes(clientOwnership(loan)))
+      .filter(loan => isPrimaryLoan(loan) && CONFIRMED_HOME_STATUSES.includes(clientOwnership(loan)))
       .sort(compareLoansNewestFirst)[0];
     if (primary) return primary;
     if (loans.some(isPrimaryLoan)) return null;
@@ -5273,7 +5284,7 @@
     const total = currentClientRows().length;
     const countFor = v => {
       if (v === 'all') return total;
-      if (v === 'followup') return total - (counts.verified || 0);
+      if (v === 'followup') return currentClientRows().filter(clientNeedsFollowup).length;
       return counts[v] || 0;
     };
 
@@ -6249,6 +6260,19 @@
     behind: 'Behind the scenes'
   };
   const RELEASE_NOTES = [
+    {
+      id: '2026-12-10-follow-up-by-home',
+      date: '2026-12-10',
+      title: 'Needs Follow-up looks at the home',
+      summary: [
+        'Needs Follow-up now looks at each client\'s home. If their home is Verified, or held in a trust or LLC, they are off the list, even when a newer rental shows No Longer Owner.'
+      ],
+      details: [
+        ['improved', 'Needs Follow-up judges each client by their home: any primary residence marked Verified, Trust, or LLC takes them off the list. Before, it went by their newest loan, so a sold rental or a home in a trust kept clients on the list.'],
+        ['improved', 'Clients whose rental is verified but whose home is not are now on the list, since their home still needs checking.'],
+        ['improved', 'The same rule applies to the Needs Follow-up filter on Mailers and to the morning summary. Each client\'s status badge still shows their newest loan.']
+      ]
+    },
     {
       id: '2026-12-10-mailers-county-filter',
       date: '2026-12-10',
