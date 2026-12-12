@@ -1,7 +1,7 @@
 {
   "source": "Freddie Mac PMMS via FRED API",
   "sourceUrl": "https://fred.stlouisfed.org/series/MORTGAGE30US",
-  "updatedAt": "2026-12-11T06:01:31+00:00",
+  "updatedAt": "2026-12-12T06:00:16+00:00",
   "thirtyYear": {
     "date": "2026-12-10",
     "rate": 7.23
