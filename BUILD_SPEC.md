@@ -92,7 +92,7 @@ Records live under `/clients/{clientId}` in RTDB. Fields observed in use:
 Identity and contact
 - `borrower1first`, `borrower1last` — primary borrower (required for ownership matching)
 - `borrower2first`, `borrower2last` — co-borrower (optional)
-- `nickname1`-`nickname4`, `useNickname1`-`useNickname4` — preferred first name per borrower; when its box is checked it replaces the first name on mailer labels and the CSV. Ownership checks and household matching keep the legal name
+- `nickname1`-`nickname4`, `useNickname1`-`useNickname4` — preferred first name per borrower; when its box is checked it replaces the first name on mailer labels, the mailer CSV, and birthday outreach (list and CSV, still de-duplicated by legal name). Ownership checks and household matching keep the legal name
 - `email`, `phone`
 
 Property and address

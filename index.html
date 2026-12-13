@@ -4993,8 +4993,12 @@
         if (!d || d.getMonth() !== month) return;
         const first = String(c['borrower' + n + 'first'] || '').trim();
         const last = String(c['borrower' + n + 'last'] || '').trim();
-        const name = [first, last].filter(Boolean).join(' ') || primaryBorrower(c);
-        const key = `${name}|${d.getMonth()}-${d.getDate()}`.toLowerCase();
+        const preferred = c['useNickname' + n] ? String(c['nickname' + n] || '').trim() : '';
+        const legalName = [first, last].filter(Boolean).join(' ') || primaryBorrower(c);
+        const name = preferred ? [preferred, last].filter(Boolean).join(' ') : legalName;
+        // Keyed on the legal name so one person is listed once even when only
+        // some of their loans have the preferred name checked.
+        const key = `${legalName}|${d.getMonth()}-${d.getDate()}`.toLowerCase();
         if (seen.has(key)) return;
         seen.add(key);
         const birthYear = d.getFullYear();
@@ -6616,7 +6620,7 @@
       summary: [
         'Records showing NLOR now have a Mark as Sold button. Sold loans come off Needs Follow-up.',
         'A new Same Property filter flags loans at the same address whose names do not match, to catch misspellings and changed last names.',
-        'Each borrower has a Preferred Name box. Check Use on mailers and labels print that name instead of the first name.'
+        'Each borrower has a Preferred Name box. Check Use on mailers and labels and birthday outreach use that name instead of the first name.'
       ],
       details: [
         ['new', 'Mark as Sold on any record showing NLOR, in the new Ownership Review section with the county owner name. Undo Sold reverses it. The nightly check never clears it, but if the county later shows the client as owner again, Verified wins.'],
@@ -6624,7 +6628,8 @@
         ['new', 'Same Property filter on the dashboard, with a Same property badge on the row. It flags a loan when another loan shares its address, the county has not confirmed it as owner, and the names do not match. Refinances by the same people are not flagged.'],
         ['new', 'The record lists the other loans at that address with their status and county owner name, so a misspelling stands out. Click a name to open that loan, or Looks right to clear the flag.'],
         ['new', 'Preferred Name and Use Preferred Name on Mailers for each borrower, in the record and in Full Edit. Labels and the mailer CSV use it; the ownership check still uses the legal name. Preferred names are searchable.'],
-        ['improved', 'Labels that use a preferred name show under Names Fixed with a Reprint box.']
+        ['improved', 'Labels that use a preferred name show under Names Fixed with a Reprint box.'],
+        ['improved', 'Birthday outreach and its CSV use the preferred name too, when its box is checked.']
       ]
     },
     {
