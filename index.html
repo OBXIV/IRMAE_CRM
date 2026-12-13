@@ -1769,7 +1769,7 @@
         <div class="num" id="mail-summary-rentals">0</div>
         <div class="lbl">Rentals &amp; 2nd Homes</div>
       </div>
-      <div class="partner-summary actionable" id="mail-fixed-card" onclick="toggleMailFixedNames()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleMailFixedNames();}" role="button" tabindex="0" title="Names typed in ALL CAPS, printed in standard capitalization">
+      <div class="partner-summary actionable" id="mail-fixed-card" onclick="toggleMailFixedNames()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleMailFixedNames();}" role="button" tabindex="0" title="Label names that changed: ALL CAPS fixed or a co-signer removed">
         <div class="num" id="mail-summary-fixed">0</div>
         <div class="lbl">Names Fixed</div>
       </div>
@@ -4489,12 +4489,31 @@
     return String(text || '').split(/\s+/).some(isAllCapsNameWord);
   }
 
-  // Who a label is addressed to: the first two living owners.
-  function mailOwners(c) {
+  function livingBorrowers(c) {
     return [1, 2, 3, 4]
-      .map(n => ({ first: String(c['borrower' + n + 'first'] || '').trim(), last: String(c['borrower' + n + 'last'] || '').trim(), deceased: c['deceased' + n] }))
-      .filter(p => (p.first || p.last) && !p.deceased)
-      .slice(0, 2);
+      .map(n => ({
+        first: String(c['borrower' + n + 'first'] || '').trim(),
+        last: String(c['borrower' + n + 'last'] || '').trim(),
+        deceased: c['deceased' + n],
+        cosigner: n > 1 && !!c['cosigner' + n]
+      }))
+      .filter(p => (p.first || p.last) && !p.deceased);
+  }
+
+  // Who a label is addressed to: the first two living owners who are not
+  // co-signers. A co-signer is used only if no one else is left.
+  function mailOwners(c) {
+    const living = livingBorrowers(c);
+    const owners = living.filter(p => !p.cosigner);
+    return (owners.length ? owners : living).slice(0, 2);
+  }
+
+  // Co-signers who would have been named on the label before they were dropped.
+  function removedCosigners(c) {
+    const kept = mailOwners(c);
+    return livingBorrowers(c).slice(0, 2)
+      .filter(p => p.cosigner && !kept.some(k => k.first === p.first && k.last === p.last))
+      .map(p => [p.first, p.last].filter(Boolean).join(' '));
   }
 
   function mailOwnersRaw(c) {
@@ -4568,6 +4587,8 @@
         recipient: mailRecipientName(c),
         nameFixed: hasAllCapsName(originalName),
         originalName,
+        cosignersRemoved: removedCosigners(c).map(standardNameCase),
+        ownerNames: owners.map(p => standardNameCase([p.first, p.last].filter(Boolean).join(' '))),
         first: standardNameCase(owners[0] ? owners[0].first : ''),
         last: standardNameCase(owners[0] ? owners[0].last : ''),
         address, city, state, zip,
@@ -4609,8 +4630,13 @@
     renderMailMergePage();
   }
 
+  // A label whose name changed: ALL CAPS fixed or a co-signer removed.
+  function isLabelNameFixed(r) {
+    return r.nameFixed || r.cosignersRemoved.length > 0;
+  }
+
   function mailReprintRows(rows) {
-    return rows.filter(r => r.nameFixed && !mailReprintSkip.has(r.id));
+    return rows.filter(r => isLabelNameFixed(r) && !mailReprintSkip.has(r.id));
   }
 
   function exportReprintLabels() {
@@ -4641,7 +4667,7 @@
     document.getElementById('mail-summary-missing').textContent = addressReviewQueue('all').length;
     document.getElementById('mail-summary-heldback').textContent = heldBack.length;
     document.getElementById('mail-heldback-card').classList.toggle('active', mailHeldBackOnly);
-    const fixedRows = rows.filter(r => r.nameFixed);
+    const fixedRows = rows.filter(isLabelNameFixed);
     document.getElementById('mail-summary-fixed').textContent = fixedRows.length;
     document.getElementById('mail-fixed-card').classList.toggle('active', mailFixedNamesOnly);
     const rentalRows = rows.filter(r => r.mailing);
@@ -4650,7 +4676,7 @@
     document.getElementById('mailReprintCount').textContent = mailReprintRows(rows).length;
     document.getElementById('mailRuleNote').textContent = [
       MAIL_RULE_TEXT,
-      'Labels name the first two living owners, in standard capitalization.',
+      'Labels name the first two living owners who are not co-signers, in standard capitalization.',
       heldBack.length ? `${heldBack.length} ${heldBack.length === 1 ? 'client has' : 'clients have'} neither yet and ${heldBack.length === 1 ? 'is' : 'are'} held back.` : '',
       countiesOnly ? `Showing Ada and Canyon counties only; ${outsideCounties} ${outsideCounties === 1 ? 'mailer' : 'mailers'} elsewhere hidden.` : ''
     ].filter(Boolean).join(' ');
@@ -4687,7 +4713,7 @@
 
     const shownRows = mailFixedNamesOnly ? fixedRows : mailRentalsOnly ? rentalRows : rows;
     empty.style.display = shownRows.length ? 'none' : 'block';
-    empty.querySelector('p').textContent = mailFixedNamesOnly ? 'No names in ALL CAPS in this mailing.'
+    empty.querySelector('p').textContent = mailFixedNamesOnly ? 'No label names needed fixing in this mailing.'
       : mailRentalsOnly ? 'No rental or second-home mailers in this mailing.'
       : 'No mailable records match the current filters.';
     shownRows.forEach(r => {
@@ -4700,8 +4726,9 @@
         tr.addEventListener('keydown', e => { if (e.target === tr && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openClientDrawer(r.id, false); } });
       }
       const rentalNote = r.mailing ? `<div class="sub">${esc(propertyLabel(r.propertyType))}: ${esc(r.propertyAddress) || 'no property address'}</div>` : '';
-      const fixedNote = r.nameFixed ? `
-          <div class="sub">Was ALL CAPS: ${esc(r.originalName)}</div>
+      const fixedNote = isLabelNameFixed(r) ? `
+          ${r.nameFixed ? `<div class="sub">Was ALL CAPS: ${esc(r.originalName)}</div>` : ''}
+          ${r.cosignersRemoved.length ? `<div class="sub">Co-signer removed: ${esc(r.cosignersRemoved.join(', '))}</div>` : ''}
           <label class="reprint-check" onclick="event.stopPropagation()"><input type="checkbox" ${mailReprintSkip.has(r.id) ? '' : 'checked'} onchange="setMailReprint('${esc(r.id)}', this.checked)" /> Reprint</label>` : '';
       tr.innerHTML = `
         <td><div class="primary">${esc(r.recipient)}</div>${r.loanCount > 1 ? `<div class="sub">${r.mailing ? 'Owner mailing address' : 'Primary residence'} · ${r.loanCount} loans</div>` : ''}${rentalNote}${fixedNote}</td>
@@ -4738,15 +4765,32 @@
     downloadBlob('﻿' + lines.join('\r\n'), 'text/csv;charset=utf-8', `irmae_mailers_${new Date().toISOString().slice(0,10)}.csv`);
   }
 
+  // Avery 5160 text width: a 2.625in label less 0.18in padding on each side.
+  const LABEL_TEXT_WIDTH_PX = (2.625 - 0.36) * 96;
+  let labelMeasureContext = null;
+
+  // Two owners that do not fit on one line print as "First Owner &" over
+  // "Second Owner".
+  function labelNameLines(r) {
+    if (!r.ownerNames || r.ownerNames.length < 2) return [r.recipient];
+    labelMeasureContext = labelMeasureContext || document.createElement('canvas').getContext('2d');
+    labelMeasureContext.font = 'bold 11pt Arial, Helvetica, sans-serif';
+    if (labelMeasureContext.measureText(r.recipient).width <= LABEL_TEXT_WIDTH_PX - 4) return [r.recipient];
+    return [r.ownerNames[0] + ' &', r.ownerNames[1]];
+  }
+
   function exportMailMergeLabels(selectedRows) {
     const rows = Array.isArray(selectedRows) ? selectedRows : getMailMergeRecords().rows;
     if (!rows.length) { alert('No mailable records to export.'); return; }
-    const cells = rows.map(r => `
-      <div class="label">
-        <div class="ln name">${esc(r.recipient)}</div>
+    const cells = rows.map(r => {
+      const nameLines = labelNameLines(r);
+      return `
+      <div class="label${nameLines.length > 1 ? ' wrapped' : ''}">
+        ${nameLines.map(line => `<div class="ln name">${esc(line)}</div>`).join('')}
         <div class="ln">${esc(r.address)}</div>
         <div class="ln">${esc(r.cityLine)}</div>
-      </div>`).join('');
+      </div>`;
+    }).join('');
     const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>IRMAE Mailing Labels</title>
 <style>
   @page { size: letter; margin: 0.5in 0.1875in; }
@@ -4754,6 +4798,7 @@
   body { margin: 0; font-family: Arial, Helvetica, sans-serif; }
   .sheet { display: grid; grid-template-columns: repeat(3, 2.625in); grid-auto-rows: 1in; column-gap: 0.125in; }
   .label { padding: 0.12in 0.18in; overflow: hidden; display: flex; flex-direction: column; justify-content: center; }
+  .label.wrapped { padding-top: 0.06in; padding-bottom: 0.06in; }
   .ln { font-size: 11pt; line-height: 1.25; }
   .name { font-weight: 700; }
   @media print { .toolbar { display: none; } }
@@ -6388,6 +6433,20 @@
     behind: 'Behind the scenes'
   };
   const RELEASE_NOTES = [
+    {
+      id: '2026-12-13-cosigner-labels',
+      date: '2026-12-13',
+      title: 'Co-signers off labels, long names on two lines',
+      summary: [
+        'Mailing labels no longer name co-signers. Labels that dropped one are listed under Names Fixed so you can reprint them.',
+        'When two owners are too long for one line, the label puts the second owner on its own line.'
+      ],
+      details: [
+        ['improved', 'Labels name the first two living owners who are not co-signers. A co-signer is only used if no one else is on the loan.'],
+        ['new', 'Names Fixed now also lists labels that had a co-signer removed, with a Reprint checkbox, so one reprint covers both co-signer and ALL CAPS fixes.'],
+        ['improved', 'Two owners that do not fit on one line print as the first owner and an ampersand, with the second owner on the next line.']
+      ]
+    },
     {
       id: '2026-12-13-rental-mailing',
       date: '2026-12-13',
