@@ -1761,9 +1761,13 @@
         <div class="num" id="mail-summary-count">0</div>
         <div class="lbl">Mailers to Send</div>
       </div>
-      <div class="partner-summary actionable" id="mail-heldback-card" onclick="toggleMailHeldBack()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleMailHeldBack();}" role="button" tabindex="0" title="Clients with more than one loan and no mailable primary residence or owner mailing address">
+      <div class="partner-summary actionable" id="mail-heldback-card" onclick="toggleMailHeldBack()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleMailHeldBack();}" role="button" tabindex="0" title="Clients with no confirmed home, and rentals or second homes with no owner mailing address">
         <div class="num" id="mail-summary-heldback">0</div>
         <div class="lbl">Held Back</div>
+      </div>
+      <div class="partner-summary actionable" id="mail-rentals-card" onclick="toggleMailRentals()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleMailRentals();}" role="button" tabindex="0" title="Mailers for rentals and second homes, sent to the owner mailing address">
+        <div class="num" id="mail-summary-rentals">0</div>
+        <div class="lbl">Rentals &amp; 2nd Homes</div>
       </div>
       <div class="partner-summary actionable" id="mail-fixed-card" onclick="toggleMailFixedNames()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleMailFixedNames();}" role="button" tabindex="0" title="Names typed in ALL CAPS, printed in standard capitalization">
         <div class="num" id="mail-summary-fixed">0</div>
@@ -3626,8 +3630,14 @@
     return !!(String(c.mailingaddress || '').trim() && (String(c.mailingcity || '').trim() || String(c.mailingzip || '').trim()));
   }
 
+  // An owner mailing address somewhere other than the rental or second home
+  // itself; a copy of the property address does not count.
+  function hasOwnerMailingAddress(c) {
+    return hasMailingAddress(c) && !streetAddressesMatch({ address: c.mailingaddress }, c);
+  }
+
   function needsMailingAddress(c) {
-    return isNonPrimary(c.proptype) && !hasMailingAddress(c);
+    return isNonPrimary(c.proptype) && !hasOwnerMailingAddress(c);
   }
 
   // Most recent owner-occupied loan for a shared borrower at a different property,
@@ -4008,8 +4018,9 @@
   let mailYearFilter = 'all';
   let mailHeldBackOnly = false;
   let mailFixedNamesOnly = false;
+  let mailRentalsOnly = false;
   const mailReprintSkip = new Set();
-  const MAIL_RULE_TEXT = 'Clients with more than one loan get one mailer: at their newest primary residence that is Verified or held in a trust or LLC, or, if they only have investment loans, at their owner mailing address.';
+  const MAIL_RULE_TEXT = 'Clients with more than one loan get one mailer, at their newest primary residence that is Verified or held in a trust or LLC. Rentals and second homes are only mailed at the owner mailing address, never at the property itself.';
 
   function matchesMailScope(c) {
     const status = clientOwnership(c);
@@ -4139,6 +4150,10 @@
       ? { mailingaddress: values.address, mailingcity: values.city, mailingstate: values.state, mailingzip: values.zip }
       : { address: values.address, city: values.city, state: values.state, zip: values.zip };
     const merged = { ...c, ...updates };
+    if (mailing && hasMailingAddress(merged) && !hasOwnerMailingAddress(merged)) {
+      alert('The mailing address is the same as the property. Enter where the owner receives mail.');
+      return;
+    }
     if (mailing ? !hasMailingAddress(merged) : !hasMailableAddress(merged)) {
       alert('Add the street plus a city or zip to complete this address.');
       return;
@@ -4444,7 +4459,7 @@
       .sort(compareLoansNewestFirst)[0];
     if (primary) return primary;
     if (loans.some(isPrimaryLoan)) return null;
-    return loans.filter(loan => isNonPrimary(loan.proptype) && hasMailingAddress(loan)).sort(compareLoansNewestFirst)[0] || null;
+    return loans.filter(loan => isNonPrimary(loan.proptype) && hasOwnerMailingAddress(loan)).sort(compareLoansNewestFirst)[0] || null;
   }
 
   function hasLivingBorrower(c) {
@@ -4474,14 +4489,12 @@
     return String(text || '').split(/\s+/).some(isAllCapsNameWord);
   }
 
-  // Who a label is addressed to: at a primary residence the first two living
-  // owners, anywhere else (an owner mailing address) only the first living owner.
+  // Who a label is addressed to: the first two living owners.
   function mailOwners(c) {
-    const max = isPrimaryLoan(c) ? 2 : 1;
     return [1, 2, 3, 4]
       .map(n => ({ first: String(c['borrower' + n + 'first'] || '').trim(), last: String(c['borrower' + n + 'last'] || '').trim(), deceased: c['deceased' + n] }))
       .filter(p => (p.first || p.last) && !p.deceased)
-      .slice(0, max);
+      .slice(0, 2);
   }
 
   function mailOwnersRaw(c) {
@@ -4513,24 +4526,24 @@
     let outsideCounties = 0;
 
     mailHouseholds().forEach(loans => {
-      let c = loans[0];
-      if (loans.length > 1) {
-        c = mailTargetLoan(loans);
-        if (!c) {
-          const inScope = loans.some(matchesMailScope);
-          const allSold = loans.every(loan => clientOwnership(loan) === 'nlor');
-          const anyLiving = loans.some(hasLivingBorrower);
-          const inCounties = !countiesOnly || loans.some(verifiableCounty);
-          if (inScope && inCounties && !(excludeNlor && allSold) && !(excludeDeceased && !anyLiving)) heldBack.push(loans);
-          return;
-        }
+      // Rentals and second homes are never mailed at the property itself.
+      const c = loans.length > 1
+        ? mailTargetLoan(loans)
+        : (isNonPrimary(loans[0].proptype) && !hasOwnerMailingAddress(loans[0]) ? null : loans[0]);
+      if (!c) {
+        const inScope = loans.some(matchesMailScope);
+        const allSold = loans.every(loan => clientOwnership(loan) === 'nlor');
+        const anyLiving = loans.some(hasLivingBorrower);
+        const inCounties = !countiesOnly || loans.some(verifiableCounty);
+        if (inScope && inCounties && !(excludeNlor && allSold) && !(excludeDeceased && !anyLiving)) heldBack.push(loans);
+        return;
       }
       const status = clientOwnership(c);
       if (!matchesMailScope(c)) return;
       if (excludeNlor && status === 'nlor') return;
       if (excludeDeceased && !hasLivingBorrower(c)) return;
 
-      const mailing = isNonPrimary(c.proptype) && hasMailingAddress(c);
+      const mailing = isNonPrimary(c.proptype) && hasOwnerMailingAddress(c);
       const address = String((mailing ? c.mailingaddress : c.address) || '').trim();
       const city = String((mailing ? c.mailingcity : c.city) || '').trim();
       const state = String((mailing ? c.mailingstate : c.state) || '').trim();
@@ -4559,6 +4572,8 @@
         last: standardNameCase(owners[0] ? owners[0].last : ''),
         address, city, state, zip,
         mailing,
+        propertyType: c.proptype,
+        propertyAddress: mailing ? fullAddress(c) : '',
         status,
         loanCount: loans.length,
         cityLine: [city, state].filter(Boolean).join(', ') + (zip ? ' ' + zip : '')
@@ -4570,13 +4585,21 @@
 
   function toggleMailHeldBack() {
     mailHeldBackOnly = !mailHeldBackOnly;
-    if (mailHeldBackOnly) mailFixedNamesOnly = false;
+    if (mailHeldBackOnly) { mailFixedNamesOnly = false; mailRentalsOnly = false; }
+    renderMailMergePage();
+  }
+
+  // Mailers sent to an owner mailing address for a rental or second home, listed
+  // with the property so each address can be checked.
+  function toggleMailRentals() {
+    mailRentalsOnly = !mailRentalsOnly;
+    if (mailRentalsOnly) { mailHeldBackOnly = false; mailFixedNamesOnly = false; }
     renderMailMergePage();
   }
 
   function toggleMailFixedNames() {
     mailFixedNamesOnly = !mailFixedNamesOnly;
-    if (mailFixedNamesOnly) mailHeldBackOnly = false;
+    if (mailFixedNamesOnly) { mailHeldBackOnly = false; mailRentalsOnly = false; }
     renderMailMergePage();
   }
 
@@ -4621,10 +4644,13 @@
     const fixedRows = rows.filter(r => r.nameFixed);
     document.getElementById('mail-summary-fixed').textContent = fixedRows.length;
     document.getElementById('mail-fixed-card').classList.toggle('active', mailFixedNamesOnly);
+    const rentalRows = rows.filter(r => r.mailing);
+    document.getElementById('mail-summary-rentals').textContent = rentalRows.length;
+    document.getElementById('mail-rentals-card').classList.toggle('active', mailRentalsOnly);
     document.getElementById('mailReprintCount').textContent = mailReprintRows(rows).length;
     document.getElementById('mailRuleNote').textContent = [
       MAIL_RULE_TEXT,
-      'Labels name the first two owners at a primary residence and only the first owner anywhere else, in standard capitalization.',
+      'Labels name the first two living owners, in standard capitalization.',
       heldBack.length ? `${heldBack.length} ${heldBack.length === 1 ? 'client has' : 'clients have'} neither yet and ${heldBack.length === 1 ? 'is' : 'are'} held back.` : '',
       countiesOnly ? `Showing Ada and Canyon counties only; ${outsideCounties} ${outsideCounties === 1 ? 'mailer' : 'mailers'} elsewhere hidden.` : ''
     ].filter(Boolean).join(' ');
@@ -4635,17 +4661,18 @@
 
     if (mailHeldBackOnly) {
       empty.style.display = heldBack.length ? 'none' : 'block';
-      empty.querySelector('p').textContent = 'Every client with more than one loan has a verified primary residence.';
+      empty.querySelector('p').textContent = 'Every client has a confirmed home or an owner mailing address.';
       heldBack.forEach(loans => {
         const primaries = loans.filter(isPrimaryLoan).sort(compareLoansNewestFirst);
         const shown = primaries[0] || loans[0];
+        const loanCount = loans.length > 1 ? ` · ${loans.length} loans` : '';
         const reason = primaries.length
-          ? `Primary residence not verified · ${loans.length} loans`
-          : `No primary residence and no owner mailing address · ${loans.length} loans`;
+          ? `Primary residence not verified${loanCount}`
+          : `Rental or second home with no owner mailing address${loanCount}`;
         const tr = document.createElement('tr');
         tr.className = 'clickable-row';
         tr.tabIndex = 0;
-        tr.title = 'Open this loan to verify the primary residence';
+        tr.title = primaries.length ? 'Open this loan to verify the primary residence' : 'Open this loan to add the owner mailing address';
         tr.addEventListener('click', () => openClientDrawer(shown.id, false));
         tr.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openClientDrawer(shown.id, false); } });
         tr.innerHTML = `
@@ -4658,16 +4685,26 @@
       return;
     }
 
-    const shownRows = mailFixedNamesOnly ? fixedRows : rows;
+    const shownRows = mailFixedNamesOnly ? fixedRows : mailRentalsOnly ? rentalRows : rows;
     empty.style.display = shownRows.length ? 'none' : 'block';
-    empty.querySelector('p').textContent = mailFixedNamesOnly ? 'No names in ALL CAPS in this mailing.' : 'No mailable records match the current filters.';
+    empty.querySelector('p').textContent = mailFixedNamesOnly ? 'No names in ALL CAPS in this mailing.'
+      : mailRentalsOnly ? 'No rental or second-home mailers in this mailing.'
+      : 'No mailable records match the current filters.';
     shownRows.forEach(r => {
       const tr = document.createElement('tr');
+      if (r.mailing) {
+        tr.className = 'clickable-row';
+        tr.tabIndex = 0;
+        tr.title = 'Open this loan to check the owner mailing address';
+        tr.addEventListener('click', () => openClientDrawer(r.id, false));
+        tr.addEventListener('keydown', e => { if (e.target === tr && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openClientDrawer(r.id, false); } });
+      }
+      const rentalNote = r.mailing ? `<div class="sub">${esc(propertyLabel(r.propertyType))}: ${esc(r.propertyAddress) || 'no property address'}</div>` : '';
       const fixedNote = r.nameFixed ? `
           <div class="sub">Was ALL CAPS: ${esc(r.originalName)}</div>
-          <label class="reprint-check"><input type="checkbox" ${mailReprintSkip.has(r.id) ? '' : 'checked'} onchange="setMailReprint('${esc(r.id)}', this.checked)" /> Reprint</label>` : '';
+          <label class="reprint-check" onclick="event.stopPropagation()"><input type="checkbox" ${mailReprintSkip.has(r.id) ? '' : 'checked'} onchange="setMailReprint('${esc(r.id)}', this.checked)" /> Reprint</label>` : '';
       tr.innerHTML = `
-        <td><div class="primary">${esc(r.recipient)}</div>${r.loanCount > 1 ? `<div class="sub">${r.mailing ? 'Owner mailing address' : 'Primary residence'} · ${r.loanCount} loans</div>` : ''}${fixedNote}</td>
+        <td><div class="primary">${esc(r.recipient)}</div>${r.loanCount > 1 ? `<div class="sub">${r.mailing ? 'Owner mailing address' : 'Primary residence'} · ${r.loanCount} loans</div>` : ''}${rentalNote}${fixedNote}</td>
         <td>${esc(r.address) || '<span class="sub">—</span>'}${r.mailing ? ' <span class="sub">(mailing)</span>' : ''}</td>
         <td>${esc(r.cityLine) || '<span class="sub">—</span>'}</td>
         <td>${ownershipStatusBadge(r.status) || '<span class="badge badge-unverified">Unverified</span>'}</td>`;
@@ -6351,6 +6388,21 @@
     behind: 'Behind the scenes'
   };
   const RELEASE_NOTES = [
+    {
+      id: '2026-12-13-rental-mailing',
+      date: '2026-12-13',
+      title: 'Rentals mailed to the owner, never the property',
+      summary: [
+        'Mailers for a rental or second home now go only to the owner mailing address, never to the property itself. Without one, the client is held back so you can add it.',
+        'A new Rentals & 2nd Homes box on Mailers lists those mailers with the property underneath, so you can check each address.'
+      ],
+      details: [
+        ['improved', 'Rentals and second homes are only mailed at an owner mailing address that is different from the property. A mailing address that just repeats the property address counts as missing.'],
+        ['improved', 'Clients with a single rental or second home and no owner mailing address are now held back instead of mailed at the rental. Held Back says what is missing, and they also show in Address Review.'],
+        ['new', 'Rentals & 2nd Homes box on the Mailers page: click it to see just those mailers with the property listed under each one. Click a row to open the loan and fix its mailing address.'],
+        ['improved', 'All labels name the first two living owners.']
+      ]
+    },
     {
       id: '2026-12-13-label-names',
       date: '2026-12-13',
