@@ -1041,6 +1041,9 @@
     .badge-unverified{ background: rgba(148, 163, 184, 0.13); color: #94a3b8; border-color: rgba(148, 163, 184, 0.28); }
     .badge-enriched  { background: rgba(56, 189, 248, 0.14);  color: #7dd3fc; border-color: rgba(56, 189, 248, 0.34); }
     .badge-review    { background: rgba(251, 146, 60, 0.16);  color: #fdba74; border-color: rgba(251, 146, 60, 0.38); }
+    .badge-sold      { background: rgba(148, 163, 184, 0.16); color: #cbd5e1; border-color: rgba(148, 163, 184, 0.4); }
+    .ownership-review-list { margin: 6px 0 10px; padding-left: 18px; font-size: 0.82rem; color: var(--muted); line-height: 1.6; }
+    .ownership-review-list a { color: var(--text); font-weight: 600; }
 
     .actions { display: flex; gap: 8px; }
 
@@ -1769,7 +1772,7 @@
         <div class="num" id="mail-summary-rentals">0</div>
         <div class="lbl">Rentals &amp; 2nd Homes</div>
       </div>
-      <div class="partner-summary actionable" id="mail-fixed-card" onclick="toggleMailFixedNames()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleMailFixedNames();}" role="button" tabindex="0" title="Label names that changed: ALL CAPS fixed or a co-signer removed">
+      <div class="partner-summary actionable" id="mail-fixed-card" onclick="toggleMailFixedNames()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleMailFixedNames();}" role="button" tabindex="0" title="Label names that changed: ALL CAPS fixed, a co-signer removed, or a preferred name used">
         <div class="num" id="mail-summary-fixed">0</div>
         <div class="lbl">Names Fixed</div>
       </div>
@@ -1977,6 +1980,13 @@
         <label>Borrower 1 Email</label>
         <input type="email" id="f-email1" placeholder="borrower1@email.com" />
       </div>
+      <div class="field">
+        <label>Borrower 1 Preferred Name</label>
+        <input type="text" id="f-nickname1" placeholder="Nickname" />
+      </div>
+      <label class="cosigner-check">
+        <input type="checkbox" id="f-useNickname1" /> Use preferred name on mailers
+      </label>
       <label class="cosigner-check">
         <input type="checkbox" id="f-deceased1" /> Deceased
       </label>
@@ -1998,6 +2008,13 @@
         <label>Borrower 2 Email</label>
         <input type="email" id="f-email2" placeholder="borrower2@email.com" />
       </div>
+      <div class="field">
+        <label>Borrower 2 Preferred Name</label>
+        <input type="text" id="f-nickname2" placeholder="Nickname" />
+      </div>
+      <label class="cosigner-check">
+        <input type="checkbox" id="f-useNickname2" /> Use preferred name on mailers
+      </label>
       <label class="cosigner-check">
         <input type="checkbox" id="f-cosigner2" /> Co-Signer
       </label>
@@ -2022,6 +2039,13 @@
         <label>Borrower 3 Email</label>
         <input type="email" id="f-email3" placeholder="borrower3@email.com" />
       </div>
+      <div class="field">
+        <label>Borrower 3 Preferred Name</label>
+        <input type="text" id="f-nickname3" placeholder="Nickname" />
+      </div>
+      <label class="cosigner-check">
+        <input type="checkbox" id="f-useNickname3" /> Use preferred name on mailers
+      </label>
       <label class="cosigner-check">
         <input type="checkbox" id="f-cosigner3" /> Co-Signer
       </label>
@@ -2046,6 +2070,13 @@
         <label>Borrower 4 Email</label>
         <input type="email" id="f-email4" placeholder="borrower4@email.com" />
       </div>
+      <div class="field">
+        <label>Borrower 4 Preferred Name</label>
+        <input type="text" id="f-nickname4" placeholder="Nickname" />
+      </div>
+      <label class="cosigner-check">
+        <input type="checkbox" id="f-useNickname4" /> Use preferred name on mailers
+      </label>
       <label class="cosigner-check">
         <input type="checkbox" id="f-cosigner4" /> Co-Signer
       </label>
@@ -3018,6 +3049,10 @@
       c.borrower3last,
       c.borrower4first,
       c.borrower4last,
+      c.nickname1,
+      c.nickname2,
+      c.nickname3,
+      c.nickname4,
       c.address,
       fullAddress(c),
       c.city,
@@ -3063,6 +3098,7 @@
     if (activeOwnershipFilter === 'all') return true;
     const status = clientOwnership(c);
     if (activeOwnershipFilter === 'followup') return clientNeedsFollowup(c);
+    if (activeOwnershipFilter === 'sameprop') return samePropertyReviewLoans(c).length > 0;
     return status === activeOwnershipFilter;
   }
 
@@ -3203,7 +3239,11 @@
     return `${months[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;
   }
 
-  async function updateRefiFields(id, updates, bannerMsg) {
+  function updateRefiFields(id, updates, bannerMsg) {
+    return updateLoanFields(id, updates, bannerMsg, 'Could not update the Refi Watch status. Please try again.');
+  }
+
+  async function updateLoanFields(id, updates, bannerMsg, failMsg = 'Could not save that change. Please try again.') {
     if (!db || !currentUser) { alert('Please sign in first.'); return; }
     const c = clients.find(x => x.id === id);
     if (!c) return;
@@ -3217,9 +3257,63 @@
       showBanner(bannerMsg);
       setTimeout(hideBanner, 1800);
     } catch (err) {
-      alert('Could not update the Refi Watch status. Please try again.');
+      alert(failMsg);
       console.error(err);
     }
+  }
+
+  function setLoanSold(id, sold) {
+    return updateLoanFields(id, { soldConfirmedAt: sold ? Date.now() : null },
+      sold ? 'Marked sold.' : 'Sold mark removed.');
+  }
+
+  function markSamePropertyReviewed(id) {
+    return updateLoanFields(id, { samePropertyReviewedAt: Date.now() }, 'Marked as reviewed.');
+  }
+
+  function loanBorrowerNames(c) {
+    return [1, 2, 3, 4].map(n => borrowerName(c, n)).filter(Boolean).join(' & ') || 'No borrower name';
+  }
+
+  function samePropertyReviewHtml(loan, current) {
+    const review = samePropertyReview(loan);
+    const others = review.others.map(o => `
+      <li><a href="#" onclick="openClientDrawer('${esc(o.id)}', false); return false;">${esc(loanBorrowerNames(o))}</a>
+        ${ownershipStatusBadge(clientOwnership(o))}${o.closing ? ' · closed ' + esc(fmtShortDate(o.closing)) : ''}${o.ownershipOwnerName ? ' · county owner ' + esc(o.ownershipOwnerName) : ''}</li>`).join('');
+    const intro = review.reason === 'owner'
+      ? 'Another loan at this address is the owner of record under different names. Check for a misspelled or changed name.'
+      : 'Other loans at this address have different borrower names. Check for a misspelled or changed name.';
+    const which = loan.id === current.id
+      ? ''
+      : `<div class="refi-worklist-status">Older loan: <strong>${esc(loanBorrowerNames(loan))}</strong>${loan.closing ? ' · closed ' + esc(fmtShortDate(loan.closing)) : ''}</div>`;
+    return `
+      ${which}
+      <div class="refi-worklist-status">${intro}</div>
+      <ul class="ownership-review-list">${others}</ul>
+      <div class="refi-worklist-panel">
+        ${loan.id === current.id ? '' : `<button class="btn btn-edit" onclick="openClientDrawer('${esc(loan.id)}', false)">Open that loan</button>`}
+        <button class="btn btn-success" onclick="markSamePropertyReviewed('${esc(loan.id)}')">Looks right</button>
+      </div>`;
+  }
+
+  function ownershipReviewSection(c) {
+    const blocks = [];
+    if (clientOwnership(c) === 'nlor') {
+      const id = esc(c.id);
+      const owner = c.ownershipOwnerName ? `County owner: <strong>${esc(c.ownershipOwnerName)}</strong>` : 'No Longer Owner of Record';
+      blocks.push(isSoldLoan(c)
+        ? `<div class="refi-worklist-panel"><div class="refi-worklist-status">${owner} · Marked sold ${esc(fmtTimestamp(c.soldConfirmedAt))}</div>
+            <button class="btn btn-cancel" onclick="setLoanSold('${id}', false)">Undo Sold</button></div>`
+        : `<div class="refi-worklist-panel"><div class="refi-worklist-status">${owner}</div>
+            <button class="btn btn-success" onclick="setLoanSold('${id}', true)">Mark as Sold</button></div>`);
+    }
+    samePropertyReviewLoans(c).forEach(loan => blocks.push(samePropertyReviewHtml(loan, c)));
+    if (!blocks.length) return '';
+    return `
+      <div class="detail-section">
+        <h3>Ownership Review</h3>
+        ${blocks.join('')}
+      </div>`;
   }
 
   function markRefiContacted(id) {
@@ -3616,6 +3710,16 @@
     return OWNERSHIP_META[v] ? v : 'unverified';
   }
 
+  // A loan the user confirmed was sold. It only counts while the county still
+  // shows someone else as owner, so a later Verified result overrides it.
+  function isSoldLoan(c) {
+    return clientOwnership(c) === 'nlor' && !!c.soldConfirmedAt;
+  }
+
+  function soldBadge(c) {
+    return isSoldLoan(c) ? '<span class="badge badge-sold">Sold</span>' : '';
+  }
+
   function hasMailableAddress(c) {
     return !!(String(c.address || '').trim() && (String(c.city || '').trim() || String(c.zip || '').trim()));
   }
@@ -3832,6 +3936,8 @@
         ${drawerInputField('Borrower ' + n + ' Last', 'borrower' + n + 'last', c['borrower' + n + 'last'])}
         ${drawerPhoneField('Borrower ' + n + ' Phone', 'cell' + n, c['cell' + n])}
         ${drawerInputField('Borrower ' + n + ' Email', 'email' + n, c['email' + n], 'email')}
+        ${drawerInputField('Borrower ' + n + ' Preferred Name', 'nickname' + n, c['nickname' + n], 'text', 'placeholder="Nickname"')}
+        ${drawerCheckboxField('Use Preferred Name on Mailers', 'useNickname' + n, c['useNickname' + n])}
         ${n > 1 ? drawerCheckboxField('Borrower ' + n + ' Co-Signer', 'cosigner' + n, c['cosigner' + n]) : ''}
         ${drawerCheckboxField('Borrower ' + n + ' Deceased', 'deceased' + n, c['deceased' + n])}
       </div>`;
@@ -3861,6 +3967,14 @@
       borrower3last: drawerValue('borrower3last'),
       borrower4first: drawerValue('borrower4first'),
       borrower4last: drawerValue('borrower4last'),
+      nickname1: drawerValue('nickname1'),
+      nickname2: drawerValue('nickname2'),
+      nickname3: drawerValue('nickname3'),
+      nickname4: drawerValue('nickname4'),
+      useNickname1: drawerChecked('useNickname1'),
+      useNickname2: drawerChecked('useNickname2'),
+      useNickname3: drawerChecked('useNickname3'),
+      useNickname4: drawerChecked('useNickname4'),
       cosigner2: drawerChecked('cosigner2'),
       cosigner3: drawerChecked('cosigner3'),
       cosigner4: drawerChecked('cosigner4'),
@@ -4441,13 +4555,54 @@
 
   // A client needs ownership follow-up unless their home is confirmed: one of
   // their primary-residence loans is Verified, Trust, or LLC (the same homes the
-  // mailers use). With no primary loan, their newest loan decides.
+  // mailers use). With no primary loan, their newest loan decides. Loans marked
+  // Sold are settled and left out; a client with only sold loans is done.
   function clientNeedsFollowup(c) {
-    const loans = relatedLoansForClient(c);
+    const loans = relatedLoansForClient(c).filter(loan => !isSoldLoan(loan));
+    if (!loans.length) return false;
     const primaries = loans.filter(isPrimaryLoan);
     if (primaries.length) return !primaries.some(loan => CONFIRMED_HOME_STATUSES.includes(clientOwnership(loan)));
-    const newest = loans.slice().sort(compareLoansNewestFirst)[0] || c;
+    const newest = loans.slice().sort(compareLoansNewestFirst)[0];
     return !CONFIRMED_HOME_STATUSES.includes(clientOwnership(newest));
+  }
+
+  // Other loans at the same property as each loan, by id.
+  function samePropertyIndex() {
+    const cache = getClientViewCache();
+    if (!cache.samePropertyById) {
+      const buckets = new Map();
+      clients.forEach(c => {
+        if (!String(c.address || '').trim()) return;
+        const parsed = parseStreetAddress(c.address);
+        const key = parsed ? parsed.houseNumber + '|' + parsed.name : 'raw|' + normalizeHistoryKey(c.address);
+        if (!buckets.has(key)) buckets.set(key, []);
+        buckets.get(key).push(c);
+      });
+      const byId = new Map();
+      buckets.forEach(list => list.forEach(c => {
+        const others = list.filter(o => o.id !== c.id && propertiesMatch(c, o));
+        if (others.length) byId.set(c.id, others);
+      }));
+      cache.samePropertyById = byId;
+    }
+    return cache.samePropertyById;
+  }
+
+  // A loan that shares its property with other loans is flagged when the county
+  // has not confirmed it as owner and its borrower names do not match the
+  // owner's loan there (or, with no confirmed owner, the other loans). That
+  // usually means a misspelled name or a borrower under another last name.
+  function samePropertyReview(c) {
+    const others = samePropertyIndex().get(c.id);
+    if (!others || c.samePropertyReviewedAt || isSoldLoan(c)) return null;
+    if (CONFIRMED_HOME_STATUSES.includes(clientOwnership(c))) return null;
+    const owners = others.filter(o => CONFIRMED_HOME_STATUSES.includes(clientOwnership(o)));
+    if (owners.length) return owners.some(o => hasSharedBorrower(c, o)) ? null : { reason: 'owner', others };
+    return others.every(o => hasSharedBorrower(c, o)) ? null : { reason: 'names', others };
+  }
+
+  function samePropertyReviewLoans(c) {
+    return relatedLoansForClient(c).filter(samePropertyReview);
   }
 
   // Where a client with several loans gets their one mailer: the newest primary
@@ -4489,15 +4644,23 @@
     return String(text || '').split(/\s+/).some(isAllCapsNameWord);
   }
 
+  // A checked preferred name replaces the first name on mailers only; the
+  // ownership check and household matching keep using the legal name.
   function livingBorrowers(c) {
     return [1, 2, 3, 4]
-      .map(n => ({
-        first: String(c['borrower' + n + 'first'] || '').trim(),
-        last: String(c['borrower' + n + 'last'] || '').trim(),
-        deceased: c['deceased' + n],
-        cosigner: n > 1 && !!c['cosigner' + n]
-      }))
-      .filter(p => (p.first || p.last) && !p.deceased);
+      .map(n => {
+        const legalFirst = String(c['borrower' + n + 'first'] || '').trim();
+        const nickname = c['useNickname' + n] ? String(c['nickname' + n] || '').trim() : '';
+        return {
+          first: nickname || legalFirst,
+          legalFirst,
+          preferred: !!nickname && nickname !== legalFirst,
+          last: String(c['borrower' + n + 'last'] || '').trim(),
+          deceased: c['deceased' + n],
+          cosigner: n > 1 && !!c['cosigner' + n]
+        };
+      })
+      .filter(p => (p.legalFirst || p.last) && !p.deceased);
   }
 
   // Who a label is addressed to: the first two living owners who are not
@@ -4588,6 +4751,7 @@
         nameFixed: hasAllCapsName(originalName),
         originalName,
         cosignersRemoved: removedCosigners(c).map(standardNameCase),
+        preferredNames: owners.filter(p => p.preferred).map(p => standardNameCase(p.first) + ' for ' + standardNameCase(p.legalFirst)),
         ownerNames: owners.map(p => standardNameCase([p.first, p.last].filter(Boolean).join(' '))),
         first: standardNameCase(owners[0] ? owners[0].first : ''),
         last: standardNameCase(owners[0] ? owners[0].last : ''),
@@ -4630,9 +4794,10 @@
     renderMailMergePage();
   }
 
-  // A label whose name changed: ALL CAPS fixed or a co-signer removed.
+  // A label whose name changed: ALL CAPS fixed, a co-signer removed, or a
+  // preferred name used.
   function isLabelNameFixed(r) {
-    return r.nameFixed || r.cosignersRemoved.length > 0;
+    return r.nameFixed || r.cosignersRemoved.length > 0 || r.preferredNames.length > 0;
   }
 
   function mailReprintRows(rows) {
@@ -4649,7 +4814,7 @@
     const years = getAvailableYears();
     if (mailYearFilter !== 'all' && !years.includes(mailYearFilter)) mailYearFilter = 'all';
 
-    document.getElementById('mailOwnershipButtons').innerHTML = OWNERSHIP_FILTER_BUTTONS.map(btn => `
+    document.getElementById('mailOwnershipButtons').innerHTML = OWNERSHIP_FILTER_BUTTONS.filter(btn => btn.value !== 'sameprop').map(btn => `
       <button class="year-filter-btn${mailOwnershipFilter === btn.value ? ' active' : ''}"
         onclick="setMailOwnership('${esc(btn.value)}')" aria-pressed="${mailOwnershipFilter === btn.value}">
         ${esc(btn.label)}
@@ -4676,7 +4841,7 @@
     document.getElementById('mailReprintCount').textContent = mailReprintRows(rows).length;
     document.getElementById('mailRuleNote').textContent = [
       MAIL_RULE_TEXT,
-      'Labels name the first two living owners who are not co-signers, in standard capitalization.',
+      'Labels name the first two living owners who are not co-signers, in standard capitalization, using a preferred name where one is checked.',
       heldBack.length ? `${heldBack.length} ${heldBack.length === 1 ? 'client has' : 'clients have'} neither yet and ${heldBack.length === 1 ? 'is' : 'are'} held back.` : '',
       countiesOnly ? `Showing Ada and Canyon counties only; ${outsideCounties} ${outsideCounties === 1 ? 'mailer' : 'mailers'} elsewhere hidden.` : ''
     ].filter(Boolean).join(' ');
@@ -4729,6 +4894,7 @@
       const fixedNote = isLabelNameFixed(r) ? `
           ${r.nameFixed ? `<div class="sub">Was ALL CAPS: ${esc(r.originalName)}</div>` : ''}
           ${r.cosignersRemoved.length ? `<div class="sub">Co-signer removed: ${esc(r.cosignersRemoved.join(', '))}</div>` : ''}
+          ${r.preferredNames.length ? `<div class="sub">Preferred name: ${esc(r.preferredNames.join(', '))}</div>` : ''}
           <label class="reprint-check" onclick="event.stopPropagation()"><input type="checkbox" ${mailReprintSkip.has(r.id) ? '' : 'checked'} onchange="setMailReprint('${esc(r.id)}', this.checked)" /> Reprint</label>` : '';
       tr.innerHTML = `
         <td><div class="primary">${esc(r.recipient)}</div>${r.loanCount > 1 ? `<div class="sub">${r.mailing ? 'Owner mailing address' : 'Primary residence'} · ${r.loanCount} loans</div>` : ''}${rentalNote}${fixedNote}</td>
@@ -5247,6 +5413,7 @@
       loanHistoryBadge(c),
       refiWatchBadge(c),
       ownershipStatusBadge(c.ownershipStatus),
+      soldBadge(c),
       addressEnrichmentBadge(c)
     ].filter(x => x && x !== '—').join('');
     const propertyOptions = [
@@ -5282,6 +5449,7 @@
       </div>
       <div class="drawer-body">
         ${loanHistorySection(c)}
+        ${ownershipReviewSection(c)}
         ${refiWorklistSection(c)}
         ${clientNotesSection(c)}
         <div class="detail-section">
@@ -5436,6 +5604,7 @@
   const OWNERSHIP_FILTER_BUTTONS = [
     { value: 'all',        label: 'All' },
     { value: 'followup',   label: 'Needs Follow-up' },
+    { value: 'sameprop',   label: 'Same Property' },
     { value: 'unverified', label: 'Unverified' },
     { value: 'verified',   label: 'Verified' },
     { value: 'trust',      label: 'Trust' },
@@ -5458,6 +5627,7 @@
     const countFor = v => {
       if (v === 'all') return total;
       if (v === 'followup') return currentClientRows().filter(clientNeedsFollowup).length;
+      if (v === 'sameprop') return currentClientRows().filter(c => samePropertyReviewLoans(c).length).length;
       return counts[v] || 0;
     };
 
@@ -5597,7 +5767,8 @@
         const loanLine = [prLabel(c.pr), c.program].filter(Boolean).join(' / ');
         const refiTag = refiWatchBadge(c);
         const historyTag = loanHistoryBadge(c);
-        const statusBadges = [propBadge(c.proptype), prBadge(c.pr), historyTag, refiTag, ownershipStatusBadge(c.ownershipStatus)].filter(x => x && x !== '—').join('');
+        const samePropertyTag = samePropertyReviewLoans(c).length ? '<span class="badge badge-review">Same property</span>' : '';
+        const statusBadges = [propBadge(c.proptype), prBadge(c.pr), historyTag, refiTag, ownershipStatusBadge(c.ownershipStatus), soldBadge(c), samePropertyTag].filter(x => x && x !== '—').join('');
         tr.innerHTML = `
           <td>
             <div class="primary">${borrowerRows[0] || esc(primaryBorrower(c))}</div>
@@ -5684,7 +5855,8 @@
                   'address','city','state','zip',
                   'mailingaddress','mailingcity','mailingstate','mailingzip',
                   'cell1','email1','birthday1','cell2','email2','birthday2',
-                  'cell3','email3','cell4','email4'];
+                  'cell3','email3','cell4','email4',
+                  'nickname1','nickname2','nickname3','nickname4'];
 
   function ensureSelectOption(select, value) {
     const text = String(value || '').trim();
@@ -5705,6 +5877,7 @@
       c['borrower' + n + 'last'] ||
       c['cell' + n] ||
       c['email' + n] ||
+      c['nickname' + n] ||
       c['cosigner' + n] ||
       c['deceased' + n]
     );
@@ -5728,6 +5901,7 @@
     document.getElementById('f-deceased2').checked = false;
     document.getElementById('f-deceased3').checked = false;
     document.getElementById('f-deceased4').checked = false;
+    [1, 2, 3, 4].forEach(n => { document.getElementById('f-useNickname' + n).checked = false; });
 
     if (id) {
       const c = clients.find(x => x.id === id);
@@ -5742,6 +5916,7 @@
         document.getElementById('f-deceased2').checked = !!c.deceased2;
         document.getElementById('f-deceased3').checked = !!c.deceased3;
         document.getElementById('f-deceased4').checked = !!c.deceased4;
+        [1, 2, 3, 4].forEach(n => { document.getElementById('f-useNickname' + n).checked = !!c['useNickname' + n]; });
       }
     }
 
@@ -5779,6 +5954,7 @@
     data.deceased2 = document.getElementById('f-deceased2').checked;
     data.deceased3 = document.getElementById('f-deceased3').checked;
     data.deceased4 = document.getElementById('f-deceased4').checked;
+    [1, 2, 3, 4].forEach(n => { data['useNickname' + n] = document.getElementById('f-useNickname' + n).checked; });
 
     try {
       const now = Date.now();
@@ -6433,6 +6609,24 @@
     behind: 'Behind the scenes'
   };
   const RELEASE_NOTES = [
+    {
+      id: '2026-12-13-sold-sameprop-nicknames',
+      date: '2026-12-13',
+      title: 'Mark as Sold, Same Property check, preferred names',
+      summary: [
+        'Records showing NLOR now have a Mark as Sold button. Sold loans come off Needs Follow-up.',
+        'A new Same Property filter flags loans at the same address whose names do not match, to catch misspellings and changed last names.',
+        'Each borrower has a Preferred Name box. Check Use on mailers and labels print that name instead of the first name.'
+      ],
+      details: [
+        ['new', 'Mark as Sold on any record showing NLOR, in the new Ownership Review section with the county owner name. Undo Sold reverses it. The nightly check never clears it, but if the county later shows the client as owner again, Verified wins.'],
+        ['improved', 'Needs Follow-up skips loans marked Sold. A client whose loans are all sold is off the list.'],
+        ['new', 'Same Property filter on the dashboard, with a Same property badge on the row. It flags a loan when another loan shares its address, the county has not confirmed it as owner, and the names do not match. Refinances by the same people are not flagged.'],
+        ['new', 'The record lists the other loans at that address with their status and county owner name, so a misspelling stands out. Click a name to open that loan, or Looks right to clear the flag.'],
+        ['new', 'Preferred Name and Use Preferred Name on Mailers for each borrower, in the record and in Full Edit. Labels and the mailer CSV use it; the ownership check still uses the legal name. Preferred names are searchable.'],
+        ['improved', 'Labels that use a preferred name show under Names Fixed with a Reprint box.']
+      ]
+    },
     {
       id: '2026-12-13-cosigner-labels',
       date: '2026-12-13',

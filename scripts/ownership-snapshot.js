@@ -188,11 +188,17 @@ const CONFIRMED_HOME_STATUSES = ['verified', 'trust', 'entity'];
 function isPrimaryLoan(loan) {
   return String(loan.proptype || '').trim().toUpperCase() === 'O';
 }
+// Mirrors isSoldLoan in index.html: a confirmed sale counts only while still NLOR.
+function isSoldLoan(c) {
+  return clientOwnership(c) === 'nlor' && !!c.soldConfirmedAt;
+}
+
 function clientNeedsFollowup(c) {
-  const loans = computeRelatedLoansForClient(c);
+  const loans = computeRelatedLoansForClient(c).filter(loan => !isSoldLoan(loan));
+  if (!loans.length) return false;
   const primaries = loans.filter(isPrimaryLoan);
   if (primaries.length) return !primaries.some(loan => CONFIRMED_HOME_STATUSES.includes(clientOwnership(loan)));
-  const newest = loans.slice().sort(compareLoansNewestFirst)[0] || c;
+  const newest = loans.slice().sort(compareLoansNewestFirst)[0];
   return !CONFIRMED_HOME_STATUSES.includes(clientOwnership(newest));
 }
 

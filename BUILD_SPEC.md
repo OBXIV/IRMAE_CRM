@@ -92,6 +92,7 @@ Records live under `/clients/{clientId}` in RTDB. Fields observed in use:
 Identity and contact
 - `borrower1first`, `borrower1last` — primary borrower (required for ownership matching)
 - `borrower2first`, `borrower2last` — co-borrower (optional)
+- `nickname1`-`nickname4`, `useNickname1`-`useNickname4` — preferred first name per borrower; when its box is checked it replaces the first name on mailer labels and the CSV. Ownership checks and household matching keep the legal name
 - `email`, `phone`
 
 Property and address
@@ -113,6 +114,8 @@ Ownership verification (written by the backend)
 - `addressEnrichmentStatus` — `enriched` | `needs_review` | `resolved` (a needs_review flag cleared once the address was completed)
 - `addressReviewDismissed`, `addressReviewNote`, `addressReviewedAt`: Address Review worklist state (marked can't fix with an optional reason; when it was last reviewed)
 - `addressEnrichmentLastAttemptAt` — epoch ms of last enrichment attempt
+- `soldConfirmedAt` — epoch ms the user marked an NLOR loan Sold (Mark as Sold in the record). Written only by the app; it counts only while `ownershipStatus` is `nlor`, so a later Verified result overrides it
+- `samePropertyReviewedAt` — epoch ms the user cleared a Same Property flag with Looks right
 
 Indexed on: `closing`, `borrower1last`, `referral`, `program` (see `firebase-rules.json`).
 
@@ -131,7 +134,9 @@ User preferences
 
 The dashboard deduplicates raw records into "current rows" before counting. The snapshot script reproduces this dedup so morning counts match the UI exactly.
 
-**Needs Follow-up** (dashboard filter and count, Mailers filter, snapshot `needsFollowup`) is judged per client, not per loan: a client is off the list when any of their primary-residence loans is Verified, Trust, or Entity (the same homes the mailers use); a client with no primary loan is judged by their newest loan. Each row's badge still shows its own loan's status.
+**Same Property** (dashboard filter and record badge) flags a loan that shares its property with other loans when the county has not confirmed it as owner (not Verified, Trust, or Entity), it is not marked Sold or reviewed, and its borrower names do not match the confirmed owner loan at that address, or, with no confirmed owner there, every other loan at it. This catches misspelled names and borrowers under another last name while leaving refinances by the same people alone. The record shows the other loans with their status and county owner name, and Looks right clears the flag.
+
+**Needs Follow-up** (dashboard filter and count, Mailers filter, snapshot `needsFollowup`) is judged per client, not per loan: a client is off the list when any of their primary-residence loans is Verified, Trust, or Entity (the same homes the mailers use); a client with no primary loan is judged by their newest loan. Loans marked Sold are left out, and a client whose loans are all marked Sold is off the list. Each row's badge still shows its own loan's status.
 
 ---
 
