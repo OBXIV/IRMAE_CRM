@@ -483,6 +483,8 @@
     .mailmerge-toggles { display: flex; flex-direction: column; gap: 6px; }
     .mailmerge-summary-grid { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; margin: 16px 0; }
     .mailmerge-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-left: auto; }
+    .reprint-check { display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; color: var(--muted); font-size: 0.8rem; font-weight: 700; cursor: pointer; }
+    .reprint-check input { width: 16px; height: 16px; }
     .mailmerge-rule-note { color: var(--muted); font-size: 0.84rem; line-height: 1.45; margin: -4px 0 12px; }
     .partner-summary.actionable { cursor: pointer; transition: border-color .15s, background .15s; }
     .partner-summary.actionable.active { border-color: rgba(251, 146, 60, 0.6); background: rgba(251, 146, 60, 0.08); }
@@ -1433,7 +1435,7 @@
       .partner-summary .num { font-size: 1.2rem; }
       .partner-summary .lbl { font-size: 0.62rem; }
       .mailmerge-summary-grid { gap: 8px; margin: 12px 0; }
-      .mailmerge-summary-grid > .partner-summary { flex: 1 1 0; }
+      .mailmerge-summary-grid > .partner-summary { flex: 1 1 calc(50% - 4px); }
       .mailmerge-actions { flex: 1 1 100%; margin-left: 0; }
       .mailmerge-actions .btn { flex: 1 1 100%; white-space: normal; }
       /* Referral Partners and Mailers: each table row becomes a card */
@@ -1763,6 +1765,10 @@
         <div class="num" id="mail-summary-heldback">0</div>
         <div class="lbl">Held Back</div>
       </div>
+      <div class="partner-summary actionable" id="mail-fixed-card" onclick="toggleMailFixedNames()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleMailFixedNames();}" role="button" tabindex="0" title="Names typed in ALL CAPS, printed in standard capitalization">
+        <div class="num" id="mail-summary-fixed">0</div>
+        <div class="lbl">Names Fixed</div>
+      </div>
       <div class="partner-summary actionable" id="mail-review-card" onclick="openAddressReviewPage()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openAddressReviewPage();}" role="button" tabindex="0" title="Open the Address Review worklist">
         <div class="num" id="mail-summary-missing">0</div>
         <div class="lbl">Needs Address Review</div>
@@ -1770,6 +1776,7 @@
       <div class="mailmerge-actions">
         <button class="btn btn-export" onclick="exportMailMergeCsv()">⬇ Export CSV (Mail Merge)</button>
         <button class="btn btn-export" onclick="exportMailMergeLabels()">⬇ Export Avery 5160 Labels (HTML)</button>
+        <button class="btn btn-export" onclick="exportReprintLabels()">⬇ Reprint Fixed-Name Labels (<span id="mailReprintCount">0</span>)</button>
       </div>
     </div>
     <p class="mailmerge-rule-note" id="mailRuleNote"></p>
@@ -4000,6 +4007,8 @@
   let mailOwnershipFilter = 'all';
   let mailYearFilter = 'all';
   let mailHeldBackOnly = false;
+  let mailFixedNamesOnly = false;
+  const mailReprintSkip = new Set();
   const MAIL_RULE_TEXT = 'Clients with more than one loan get one mailer: at their newest primary residence that is Verified or held in a trust or LLC, or, if they only have investment loans, at their owner mailing address.';
 
   function matchesMailScope(c) {
@@ -4442,6 +4451,52 @@
     return [1,2,3,4].some(n => (c['borrower' + n + 'first'] || c['borrower' + n + 'last']) && !c['deceased' + n]);
   }
 
+  // Labels print names in standard capitalization. Only words typed in ALL CAPS
+  // change; mixed-case spellings such as DeLark or McQuill are kept as typed.
+  const NAME_KEEP_UPPER = new Set(['II', 'III', 'IV', 'LLC']);
+
+  function isAllCapsNameWord(word) {
+    if (!/[A-Z]{2}/.test(word) || word !== word.toUpperCase() || NAME_KEEP_UPPER.has(word.replace(/[.,]/g, ''))) return false;
+    const letters = word.replace(/[^A-Za-z]/g, '');
+    return !(letters.length === 2 && !/[AEIOUY]/.test(letters)); // initials such as DJ or TJ stay as typed
+  }
+
+  function standardNameCase(text) {
+    return String(text || '').split(/(\s+)/).map(word => {
+      if (!isAllCapsNameWord(word)) return word;
+      return word.toLowerCase()
+        .replace(/(^|[-'’])([a-z])/g, (m, sep, ch) => sep + ch.toUpperCase())
+        .replace(/^Mc([a-z])/, (m, ch) => 'Mc' + ch.toUpperCase());
+    }).join('');
+  }
+
+  function hasAllCapsName(text) {
+    return String(text || '').split(/\s+/).some(isAllCapsNameWord);
+  }
+
+  // Who a label is addressed to: at a primary residence the first two living
+  // owners, anywhere else (an owner mailing address) only the first living owner.
+  function mailOwners(c) {
+    const max = isPrimaryLoan(c) ? 2 : 1;
+    return [1, 2, 3, 4]
+      .map(n => ({ first: String(c['borrower' + n + 'first'] || '').trim(), last: String(c['borrower' + n + 'last'] || '').trim(), deceased: c['deceased' + n] }))
+      .filter(p => (p.first || p.last) && !p.deceased)
+      .slice(0, max);
+  }
+
+  function mailOwnersRaw(c) {
+    const owners = mailOwners(c);
+    if (owners.length < 2) return owners.map(p => [p.first, p.last].filter(Boolean).join(' ')).join('');
+    const sameLast = owners.every(p => p.last && p.last.toLowerCase() === owners[0].last.toLowerCase());
+    return sameLast
+      ? owners.map(p => p.first).filter(Boolean).join(' & ') + ' ' + owners[0].last
+      : owners.map(p => [p.first, p.last].filter(Boolean).join(' ')).join(' & ');
+  }
+
+  function mailRecipientName(c) {
+    return standardNameCase(mailOwnersRaw(c)) || householdRecipient(c);
+  }
+
   // One mailer per borrower. A borrower with several loans is mailed only at
   // mailTargetLoan; without one they are held back (listed separately) instead
   // of mailed at a rental or an unverified address.
@@ -4493,11 +4548,15 @@
         seen.add(key);
       }
 
-      const recipient = householdRecipient(c);
+      const owners = mailOwners(c);
+      const originalName = mailOwnersRaw(c);
       rows.push({
-        recipient,
-        first: String(c.borrower1first || '').trim(),
-        last: String(c.borrower1last || '').trim(),
+        id: c.id,
+        recipient: mailRecipientName(c),
+        nameFixed: hasAllCapsName(originalName),
+        originalName,
+        first: standardNameCase(owners[0] ? owners[0].first : ''),
+        last: standardNameCase(owners[0] ? owners[0].last : ''),
         address, city, state, zip,
         mailing,
         status,
@@ -4511,7 +4570,30 @@
 
   function toggleMailHeldBack() {
     mailHeldBackOnly = !mailHeldBackOnly;
+    if (mailHeldBackOnly) mailFixedNamesOnly = false;
     renderMailMergePage();
+  }
+
+  function toggleMailFixedNames() {
+    mailFixedNamesOnly = !mailFixedNamesOnly;
+    if (mailFixedNamesOnly) mailHeldBackOnly = false;
+    renderMailMergePage();
+  }
+
+  function setMailReprint(id, checked) {
+    if (checked) mailReprintSkip.delete(id);
+    else mailReprintSkip.add(id);
+    renderMailMergePage();
+  }
+
+  function mailReprintRows(rows) {
+    return rows.filter(r => r.nameFixed && !mailReprintSkip.has(r.id));
+  }
+
+  function exportReprintLabels() {
+    const rows = mailReprintRows(getMailMergeRecords().rows);
+    if (!rows.length) { alert('No labels are checked for reprint.'); return; }
+    exportMailMergeLabels(rows);
   }
 
   function renderMailMergePage() {
@@ -4536,8 +4618,13 @@
     document.getElementById('mail-summary-missing').textContent = addressReviewQueue('all').length;
     document.getElementById('mail-summary-heldback').textContent = heldBack.length;
     document.getElementById('mail-heldback-card').classList.toggle('active', mailHeldBackOnly);
+    const fixedRows = rows.filter(r => r.nameFixed);
+    document.getElementById('mail-summary-fixed').textContent = fixedRows.length;
+    document.getElementById('mail-fixed-card').classList.toggle('active', mailFixedNamesOnly);
+    document.getElementById('mailReprintCount').textContent = mailReprintRows(rows).length;
     document.getElementById('mailRuleNote').textContent = [
       MAIL_RULE_TEXT,
+      'Labels name the first two owners at a primary residence and only the first owner anywhere else, in standard capitalization.',
       heldBack.length ? `${heldBack.length} ${heldBack.length === 1 ? 'client has' : 'clients have'} neither yet and ${heldBack.length === 1 ? 'is' : 'are'} held back.` : '',
       countiesOnly ? `Showing Ada and Canyon counties only; ${outsideCounties} ${outsideCounties === 1 ? 'mailer' : 'mailers'} elsewhere hidden.` : ''
     ].filter(Boolean).join(' ');
@@ -4562,7 +4649,7 @@
         tr.addEventListener('click', () => openClientDrawer(shown.id, false));
         tr.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openClientDrawer(shown.id, false); } });
         tr.innerHTML = `
-          <td><div class="primary">${esc(householdRecipient(shown))}</div></td>
+          <td><div class="primary">${esc(mailRecipientName(shown))}</div></td>
           <td>${esc(fullAddress(shown)) || '<span class="sub">—</span>'}</td>
           <td><span class="sub">${esc(reason)}</span></td>
           <td>${ownershipStatusBadge(clientOwnership(shown)) || '<span class="badge badge-unverified">Unverified</span>'}</td>`;
@@ -4571,12 +4658,16 @@
       return;
     }
 
-    empty.style.display = rows.length ? 'none' : 'block';
-    empty.querySelector('p').textContent = 'No mailable records match the current filters.';
-    rows.forEach(r => {
+    const shownRows = mailFixedNamesOnly ? fixedRows : rows;
+    empty.style.display = shownRows.length ? 'none' : 'block';
+    empty.querySelector('p').textContent = mailFixedNamesOnly ? 'No names in ALL CAPS in this mailing.' : 'No mailable records match the current filters.';
+    shownRows.forEach(r => {
       const tr = document.createElement('tr');
+      const fixedNote = r.nameFixed ? `
+          <div class="sub">Was ALL CAPS: ${esc(r.originalName)}</div>
+          <label class="reprint-check"><input type="checkbox" ${mailReprintSkip.has(r.id) ? '' : 'checked'} onchange="setMailReprint('${esc(r.id)}', this.checked)" /> Reprint</label>` : '';
       tr.innerHTML = `
-        <td><div class="primary">${esc(r.recipient)}</div>${r.loanCount > 1 ? `<div class="sub">${r.mailing ? 'Owner mailing address' : 'Primary residence'} · ${r.loanCount} loans</div>` : ''}</td>
+        <td><div class="primary">${esc(r.recipient)}</div>${r.loanCount > 1 ? `<div class="sub">${r.mailing ? 'Owner mailing address' : 'Primary residence'} · ${r.loanCount} loans</div>` : ''}${fixedNote}</td>
         <td>${esc(r.address) || '<span class="sub">—</span>'}${r.mailing ? ' <span class="sub">(mailing)</span>' : ''}</td>
         <td>${esc(r.cityLine) || '<span class="sub">—</span>'}</td>
         <td>${ownershipStatusBadge(r.status) || '<span class="badge badge-unverified">Unverified</span>'}</td>`;
@@ -4610,8 +4701,8 @@
     downloadBlob('﻿' + lines.join('\r\n'), 'text/csv;charset=utf-8', `irmae_mailers_${new Date().toISOString().slice(0,10)}.csv`);
   }
 
-  function exportMailMergeLabels() {
-    const { rows } = getMailMergeRecords();
+  function exportMailMergeLabels(selectedRows) {
+    const rows = Array.isArray(selectedRows) ? selectedRows : getMailMergeRecords().rows;
     if (!rows.length) { alert('No mailable records to export.'); return; }
     const cells = rows.map(r => `
       <div class="label">
@@ -6260,6 +6351,22 @@
     behind: 'Behind the scenes'
   };
   const RELEASE_NOTES = [
+    {
+      id: '2026-12-13-label-names',
+      date: '2026-12-13',
+      title: 'Cleaner names on mailing labels',
+      summary: [
+        'Names typed in ALL CAPS now print normally on labels: ANN FINCH prints as Ann Finch. The new Names Fixed box on Mailers lists them, with a Reprint checkbox and a button that prints only those labels.',
+        'Labels at a home name the first two owners; labels sent to an owner mailing address name only the first owner.'
+      ],
+      details: [
+        ['improved', 'Names typed in ALL CAPS print in standard capitalization on labels and in the CSV, including names that start with Mc or O\', like McQuill or O\'Wren. Names already typed normally, and initials such as DJ, stay as they are. The names saved in the CRM do not change.'],
+        ['new', 'Names Fixed box on the Mailers page shows how many names were changed and lists them with their original spelling.'],
+        ['new', 'Each fixed name has a Reprint checkbox, on by default, and Reprint Fixed-Name Labels prints labels for just the checked ones.'],
+        ['improved', 'Labels for a primary residence name the first two living owners; labels sent to an owner mailing address name only the first living owner.'],
+        ['improved', 'On phones the Mailers totals sit two per row so their labels are not cut off.']
+      ]
+    },
     {
       id: '2026-12-10-follow-up-by-home',
       date: '2026-12-10',
