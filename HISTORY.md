@@ -99,6 +99,7 @@ Newest first. Commit hashes are in git; this table is the readable version.
 
 | Date | Change |
 |---|---|
+| 2026-12-13 | Add to reprint list checkbox in every record header (`reprintLabel`, saves on click). Names Fixed on Mailers becomes Reprint List: fixed names plus hand-added clients, with Reprint Labels and a Clear Added button; the note counts added clients not in the current mailing |
 | 2026-12-13 | Birthday outreach (list and CSV) uses a borrower's preferred name when its mailer box is checked; duplicates are still matched on the legal name |
 | 2026-12-13 | Mark as Sold on NLOR records (`soldConfirmedAt`, kept apart from the nightly status so a later Verified result overrides it); sold loans drop out of Needs Follow-up (snapshot script mirrors it). Same Property dashboard filter and badge flag unconfirmed loans whose names do not match the other loans at their address, with Looks right to clear (3 flagged on Dec 13 data, out of 70 shared addresses). Preferred name and Use on mailers box per borrower in the record and Full Edit; labels and the CSV use it, household matching and ownership checks keep the legal name, and labels using one join Names Fixed for reprint |
 | 2026-12-13 | Mailer labels drop co-signers and name the first two living owners who are not co-signers; those labels join Names Fixed with a Co-signer removed note and a Reprint checkbox (1 label on Dec 13 data). Two owners that do not fit one label line now print as "First Owner &" over "Second Owner" (19 of 202 two-owner labels) |

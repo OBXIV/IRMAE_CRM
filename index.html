@@ -1772,9 +1772,9 @@
         <div class="num" id="mail-summary-rentals">0</div>
         <div class="lbl">Rentals &amp; 2nd Homes</div>
       </div>
-      <div class="partner-summary actionable" id="mail-fixed-card" onclick="toggleMailFixedNames()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleMailFixedNames();}" role="button" tabindex="0" title="Label names that changed: ALL CAPS fixed, a co-signer removed, or a preferred name used">
+      <div class="partner-summary actionable" id="mail-fixed-card" onclick="toggleMailFixedNames()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleMailFixedNames();}" role="button" tabindex="0" title="Labels to reprint: names fixed (ALL CAPS, co-signer removed, preferred name) and records checked Add to reprint list">
         <div class="num" id="mail-summary-fixed">0</div>
-        <div class="lbl">Names Fixed</div>
+        <div class="lbl">Reprint List</div>
       </div>
       <div class="partner-summary actionable" id="mail-review-card" onclick="openAddressReviewPage()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openAddressReviewPage();}" role="button" tabindex="0" title="Open the Address Review worklist">
         <div class="num" id="mail-summary-missing">0</div>
@@ -1783,7 +1783,8 @@
       <div class="mailmerge-actions">
         <button class="btn btn-export" onclick="exportMailMergeCsv()">⬇ Export CSV (Mail Merge)</button>
         <button class="btn btn-export" onclick="exportMailMergeLabels()">⬇ Export Avery 5160 Labels (HTML)</button>
-        <button class="btn btn-export" onclick="exportReprintLabels()">⬇ Reprint Fixed-Name Labels (<span id="mailReprintCount">0</span>)</button>
+        <button class="btn btn-export" onclick="exportReprintLabels()">⬇ Reprint Labels (<span id="mailReprintCount">0</span>)</button>
+        <button class="btn btn-cancel" id="mailClearReprintBtn" onclick="clearReprintAdded()" hidden>Clear Added (<span id="mailClearReprintCount">0</span>)</button>
       </div>
     </div>
     <p class="mailmerge-rule-note" id="mailRuleNote"></p>
@@ -4707,7 +4708,11 @@
     const heldBack = [];
     let outsideCounties = 0;
 
+    let reprintAdded = 0;
+
     mailHouseholds().forEach(loans => {
+      const manualReprint = loans.some(loan => !!loan.reprintLabel);
+      if (manualReprint) reprintAdded++;
       // Rentals and second homes are never mailed at the property itself.
       const c = loans.length > 1
         ? mailTargetLoan(loans)
@@ -4752,6 +4757,7 @@
         originalName,
         cosignersRemoved: removedCosigners(c).map(standardNameCase),
         preferredNames: owners.filter(p => p.preferred).map(p => standardNameCase(p.first) + ' for ' + standardNameCase(p.legalFirst)),
+        manualReprint,
         ownerNames: owners.map(p => standardNameCase([p.first, p.last].filter(Boolean).join(' '))),
         first: standardNameCase(owners[0] ? owners[0].first : ''),
         last: standardNameCase(owners[0] ? owners[0].last : ''),
@@ -4765,7 +4771,7 @@
       });
     });
 
-    return { rows, heldBack, outsideCounties, countiesOnly };
+    return { rows, heldBack, outsideCounties, countiesOnly, reprintAdded };
   }
 
   function toggleMailHeldBack() {
@@ -4800,8 +4806,51 @@
     return r.nameFixed || r.cosignersRemoved.length > 0 || r.preferredNames.length > 0;
   }
 
+  // The reprint list: labels whose names were fixed, plus records checked
+  // Add to reprint list.
+  function isOnReprintList(r) {
+    return isLabelNameFixed(r) || r.manualReprint;
+  }
+
   function mailReprintRows(rows) {
-    return rows.filter(r => isLabelNameFixed(r) && !mailReprintSkip.has(r.id));
+    return rows.filter(r => isOnReprintList(r) && !mailReprintSkip.has(r.id));
+  }
+
+  async function setReprintLabel(id, checked, input) {
+    if (!db || !currentUser) { alert('Please sign in first.'); if (input) input.checked = !checked; return; }
+    const c = clients.find(x => x.id === id);
+    if (!c) return;
+    const updates = { reprintLabel: checked || null, updatedAt: Date.now() };
+    try {
+      await db.ref(CLIENTS_PATH + '/' + id).update(updates);
+      Object.assign(c, updates);
+      showBanner(checked ? 'Added to the reprint list.' : 'Removed from the reprint list.');
+      setTimeout(hideBanner, 1800);
+    } catch (err) {
+      if (input) input.checked = !checked;
+      alert('Could not update the reprint list. Please try again.');
+      console.error(err);
+    }
+  }
+
+  async function clearReprintAdded() {
+    const added = clients.filter(c => c.reprintLabel);
+    if (!added.length) return;
+    if (!db || !currentUser) { alert('Please sign in first.'); return; }
+    if (!confirm(`Take ${added.length} ${added.length === 1 ? 'record' : 'records'} you added off the reprint list? Fixed names stay on it.`)) return;
+    const now = Date.now();
+    const updates = {};
+    added.forEach(c => { updates[c.id + '/reprintLabel'] = null; updates[c.id + '/updatedAt'] = now; });
+    try {
+      await db.ref(CLIENTS_PATH).update(updates);
+      added.forEach(c => { c.reprintLabel = null; c.updatedAt = now; });
+      renderMailMergePage();
+      showBanner('Cleared the records you added to the reprint list.');
+      setTimeout(hideBanner, 1800);
+    } catch (err) {
+      alert('Could not clear the reprint list. Please try again.');
+      console.error(err);
+    }
   }
 
   function exportReprintLabels() {
@@ -4827,23 +4876,28 @@
         ${esc(btn.label)}
       </button>`).join('');
 
-    const { rows, heldBack, outsideCounties, countiesOnly } = getMailMergeRecords();
+    const { rows, heldBack, outsideCounties, countiesOnly, reprintAdded } = getMailMergeRecords();
     document.getElementById('mail-summary-count').textContent = rows.length;
     document.getElementById('mail-summary-missing').textContent = addressReviewQueue('all').length;
     document.getElementById('mail-summary-heldback').textContent = heldBack.length;
     document.getElementById('mail-heldback-card').classList.toggle('active', mailHeldBackOnly);
-    const fixedRows = rows.filter(isLabelNameFixed);
+    const fixedRows = rows.filter(isOnReprintList);
     document.getElementById('mail-summary-fixed').textContent = fixedRows.length;
     document.getElementById('mail-fixed-card').classList.toggle('active', mailFixedNamesOnly);
     const rentalRows = rows.filter(r => r.mailing);
     document.getElementById('mail-summary-rentals').textContent = rentalRows.length;
     document.getElementById('mail-rentals-card').classList.toggle('active', mailRentalsOnly);
     document.getElementById('mailReprintCount').textContent = mailReprintRows(rows).length;
+    const addedRecords = clients.filter(c => c.reprintLabel).length;
+    document.getElementById('mailClearReprintBtn').hidden = !addedRecords;
+    document.getElementById('mailClearReprintCount').textContent = addedRecords;
+    const addedNotMailed = reprintAdded - rows.filter(r => r.manualReprint).length;
     document.getElementById('mailRuleNote').textContent = [
       MAIL_RULE_TEXT,
       'Labels name the first two living owners who are not co-signers, in standard capitalization, using a preferred name where one is checked.',
       heldBack.length ? `${heldBack.length} ${heldBack.length === 1 ? 'client has' : 'clients have'} neither yet and ${heldBack.length === 1 ? 'is' : 'are'} held back.` : '',
-      countiesOnly ? `Showing Ada and Canyon counties only; ${outsideCounties} ${outsideCounties === 1 ? 'mailer' : 'mailers'} elsewhere hidden.` : ''
+      countiesOnly ? `Showing Ada and Canyon counties only; ${outsideCounties} ${outsideCounties === 1 ? 'mailer' : 'mailers'} elsewhere hidden.` : '',
+      addedNotMailed > 0 ? `${addedNotMailed} ${addedNotMailed === 1 ? 'client' : 'clients'} on the reprint list ${addedNotMailed === 1 ? 'is' : 'are'} not in this mailing (held back or filtered out).` : ''
     ].filter(Boolean).join(' ');
 
     const body = document.getElementById('mailMergeBody');
@@ -4878,7 +4932,7 @@
 
     const shownRows = mailFixedNamesOnly ? fixedRows : mailRentalsOnly ? rentalRows : rows;
     empty.style.display = shownRows.length ? 'none' : 'block';
-    empty.querySelector('p').textContent = mailFixedNamesOnly ? 'No label names needed fixing in this mailing.'
+    empty.querySelector('p').textContent = mailFixedNamesOnly ? 'Nothing on the reprint list in this mailing.'
       : mailRentalsOnly ? 'No rental or second-home mailers in this mailing.'
       : 'No mailable records match the current filters.';
     shownRows.forEach(r => {
@@ -4891,10 +4945,11 @@
         tr.addEventListener('keydown', e => { if (e.target === tr && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openClientDrawer(r.id, false); } });
       }
       const rentalNote = r.mailing ? `<div class="sub">${esc(propertyLabel(r.propertyType))}: ${esc(r.propertyAddress) || 'no property address'}</div>` : '';
-      const fixedNote = isLabelNameFixed(r) ? `
+      const fixedNote = isOnReprintList(r) ? `
           ${r.nameFixed ? `<div class="sub">Was ALL CAPS: ${esc(r.originalName)}</div>` : ''}
           ${r.cosignersRemoved.length ? `<div class="sub">Co-signer removed: ${esc(r.cosignersRemoved.join(', '))}</div>` : ''}
           ${r.preferredNames.length ? `<div class="sub">Preferred name: ${esc(r.preferredNames.join(', '))}</div>` : ''}
+          ${r.manualReprint ? '<div class="sub">Added to reprint list</div>' : ''}
           <label class="reprint-check" onclick="event.stopPropagation()"><input type="checkbox" ${mailReprintSkip.has(r.id) ? '' : 'checked'} onchange="setMailReprint('${esc(r.id)}', this.checked)" /> Reprint</label>` : '';
       tr.innerHTML = `
         <td><div class="primary">${esc(r.recipient)}</div>${r.loanCount > 1 ? `<div class="sub">${r.mailing ? 'Owner mailing address' : 'Primary residence'} · ${r.loanCount} loans</div>` : ''}${rentalNote}${fixedNote}</td>
@@ -5450,6 +5505,7 @@
         <div class="drawer-title">${primaryBorrowerDisplay(c)}</div>
         <div class="drawer-subtitle">${esc(fullAddress(c)) || 'No property address on file'}</div>
         <div class="drawer-badges">${badges}</div>
+        <label class="reprint-check"><input type="checkbox" id="drawer-reprintLabel" ${c.reprintLabel ? 'checked' : ''} onchange="setReprintLabel('${esc(c.id)}', this.checked, this)" /> Add to reprint list</label>
       </div>
       <div class="drawer-body">
         ${loanHistorySection(c)}
@@ -6613,6 +6669,20 @@
     behind: 'Behind the scenes'
   };
   const RELEASE_NOTES = [
+    {
+      id: '2026-12-13-reprint-list',
+      date: '2026-12-13',
+      title: 'Add any record to the reprint list',
+      summary: [
+        'Every record now has an Add to reprint list checkbox under its name. Checked records show on Mailers in the Reprint List, ready to print.'
+      ],
+      details: [
+        ['new', 'Add to reprint list checkbox in each record, under the badges. It saves as soon as you click it.'],
+        ['improved', 'Names Fixed on Mailers is now the Reprint List: fixed names plus records you added, each with a Reprint box. The button is now Reprint Labels.'],
+        ['new', 'Clear Added takes every record you added off the list at once, for after you print. Fixed names stay on it.'],
+        ['new', 'If a record you added is held back or filtered out of the current mailing, the note under the summary says how many.']
+      ]
+    },
     {
       id: '2026-12-13-sold-sameprop-nicknames',
       date: '2026-12-13',
