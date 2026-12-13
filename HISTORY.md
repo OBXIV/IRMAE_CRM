@@ -99,6 +99,7 @@ Newest first. Commit hashes are in git; this table is the readable version.
 
 | Date | Change |
 |---|---|
+| 2026-12-13 | Updated 2026 production sheet compared against the October import and the CRM: the 43 loans already loaded were unchanged, and the 4 loans closing October 21 to December 14 that were missing were added (2026 now 47 loans). Referral "PC" (past client) maps to Self on import. One co-borrower first-name misspelling on a 2021 record corrected |
 | 2026-12-13 | Add to reprint list checkbox in every record header (`reprintLabel`, saves on click). Names Fixed on Mailers becomes Reprint List: fixed names plus hand-added clients, with Reprint Labels and a Clear Added button; the note counts added clients not in the current mailing |
 | 2026-12-13 | Birthday outreach (list and CSV) uses a borrower's preferred name when its mailer box is checked; duplicates are still matched on the legal name |
 | 2026-12-13 | Mark as Sold on NLOR records (`soldConfirmedAt`, kept apart from the nightly status so a later Verified result overrides it); sold loans drop out of Needs Follow-up (snapshot script mirrors it). Same Property dashboard filter and badge flag unconfirmed loans whose names do not match the other loans at their address, with Looks right to clear (3 flagged on Dec 13 data, out of 70 shared addresses). Preferred name and Use on mailers box per borrower in the record and Full Edit; labels and the CSV use it, household matching and ownership checks keep the legal name, and labels using one join Names Fixed for reprint |
