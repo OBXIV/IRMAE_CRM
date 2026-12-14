@@ -99,6 +99,7 @@ Newest first. Commit hashes are in git; this table is the readable version.
 
 | Date | Change |
 |---|---|
+| 2026-12-13 | Data cleanup: reprint list cleared (71 hand-added records), stored street addresses converted from ALL CAPS to standard capitalization on the 27 mailer labels whose names were in ALL CAPS (26 changed, one street suffix moved out of the city field), and those 27 added back to the reprint list. No other label in the mailing has an ALL CAPS address |
 | 2026-12-13 | Today's Work page (dashboard card and menu): birthdays and anniversaries in a 3-day-back / 7-day-ahead window with Call, Text, Email and Done / Undo, Refi Watch follow-ups (10 at a time) with Contacted and Snooze, Same Property and new NLOR results (5 at a time) with Looks right and Mark as Sold, and the next 5 Address Review fixes; Skip today per device. Dashboard rate panel is now four cards (2 by 2 on phones). 36 items on Dec 13 data |
 | 2026-12-13 | Nightly catch-up confirmed complete: every Ada/Canyon record attempted within the last 30 days, none waiting (backlog item closed) |
 | 2026-12-13 | Updated 2026 production sheet compared against the October import and the CRM: the 43 loans already loaded were unchanged, and the 4 loans closing October 21 to December 14 that were missing were added (2026 now 47 loans). Referral "PC" (past client) maps to Self on import. One co-borrower first-name misspelling on a 2021 record corrected |
