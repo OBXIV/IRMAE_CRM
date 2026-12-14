@@ -1648,7 +1648,7 @@
       <div class="rate-label">National 15-Yr Fixed</div>
       <div class="rate-note" id="rate15Note">Loading market rate...</div>
     </div>
-    <div class="market-card watch" id="refiWatchCard" onclick="toggleRefiFilter()" role="button" tabindex="0">
+    <div class="market-card watch" id="refiWatchCard" onclick="openTodayPage('refi')" role="button" tabindex="0" title="Open the Refi Watch section of Today's Work">
       <div class="rate-value" id="refiWatchCount">0</div>
       <div class="rate-label">Refi Watch</div>
       <div class="rate-note" id="refiWatchNote">Loans above rate threshold or AIO-3YR 3+ years from closing.</div>
@@ -5513,7 +5513,9 @@
     renderTodayPage();
   }
 
-  function openTodayPage() {
+  // Opens on every section unless a section is named, as the Refi Watch card does.
+  function openTodayPage(section = 'all') {
+    todayFilter = section;
     closeClientDrawer();
     closePartnerDrawer();
     closeActionMenu();
@@ -7188,6 +7190,17 @@
   };
   const RELEASE_NOTES = [
     {
+      id: '2026-12-13-refi-card-today',
+      date: '2026-12-13',
+      title: 'Refi Watch card opens Today\'s Work',
+      summary: [
+        'Clicking Refi Watch on the dashboard now opens the Refi Watch section of Today\'s Work, with Contacted and Snooze on each loan.'
+      ],
+      details: [
+        ['improved', 'The Refi Watch card opens Today\'s Work on its Refi Watch section. All Refi Watch in that section still shows the full list on the dashboard, including snoozed and dismissed loans.']
+      ]
+    },
+    {
       id: '2026-12-13-dashboard-today-button',
       date: '2026-12-13',
       title: 'Today\'s Work button on the dashboard',
@@ -7776,7 +7789,7 @@
   document.getElementById('refiWatchCard').addEventListener('keydown', function(e) {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
-      toggleRefiFilter();
+      openTodayPage('refi');
     }
   });
   document.getElementById('stat-referral-card').addEventListener('keydown', function(e) {
