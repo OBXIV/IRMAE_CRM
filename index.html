@@ -395,6 +395,16 @@
     .stat-chart-legend i { display: inline-block; width: 7px; height: 7px; margin-right: 4px; border-radius: 2px; }
     .stat-chart-legend i.line { width: 10px; height: 2px; border-radius: 1px; vertical-align: 2px; }
     .stat-chart-legend i.dash { width: 10px; height: 0; border-top: 2px dashed #93a4b8; border-radius: 0; vertical-align: 2px; }
+    .stat-chart .stat-hit { cursor: pointer; outline: none; }
+    .stat-chart rect.stat-hit[data-stat-year]:hover,
+    .stat-chart rect.stat-hit[data-stat-year]:focus-visible { fill: rgba(229, 237, 247, 0.08); }
+    .stat-chart rect.stat-hit[data-stat-own]:hover,
+    .stat-chart rect.stat-hit[data-stat-own]:focus-visible { opacity: 0.8; }
+    .stat-chart-readout { flex: 1; text-align: center; color: var(--text); font-weight: 700; }
+    .stat-legend-btn { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+    .stat-legend-btn:hover, .stat-legend-btn:focus-visible, .stat-legend-btn.active { color: var(--text); }
+    .stat-legend-btn.active { font-weight: 800; }
+    .stat-legend-btn.dim { opacity: 0.5; }
     .stat-card.actionable {
       cursor: pointer;
       transition: transform 0.14s, border-color 0.14s, background 0.14s;
@@ -6411,14 +6421,16 @@
     renderScopeLabel(filtered.length);
   }
 
-  // Dashboard tile charts. Year charts show every year (the selected one
-  // highlighted); ownership follows the same rows as the table.
+  // Dashboard tile charts. Year charts show every year with the selected one
+  // highlighted; clicking a year filters to it (again clears). The ownership
+  // bar shows every status for the rows in view; clicking one filters to it.
   const STAT_CHART_ACCENT = '#38bdf8';
   const STAT_CHART_MUTED = 'rgba(148, 163, 184, 0.32)';
   const STAT_CHART_REFI = '#f59e0b';
   const STAT_CHART_OWNERSHIP = [
     ['verified', '#22c55e'], ['trust', '#f59e0b'], ['entity', '#8b5cf6'], ['unverified', '#94a3b8'], ['nlor', '#ef4444']
   ];
+  const statChartMeta = {};
 
   function statYearOn(year) { return activeYearFilter === 'all' || activeYearFilter === year; }
 
@@ -6430,11 +6442,31 @@
   }
 
   function statChartSvg(body, cls = '') {
-    return `<svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"${cls ? ` class="${cls}"` : ''}>${body}</svg>`;
+    return `<svg viewBox="0 0 100 40" preserveAspectRatio="none"${cls ? ` class="${cls}"` : ''}>${body}</svg>`;
   }
 
-  function statChartAxis(first, last) {
-    return `<div class="stat-chart-axis"><span>${esc(first)}</span><span>${esc(last)}</span></div>`;
+  // The axis row shows the first and last year, or one year's numbers while
+  // that year is hovered or selected.
+  function statAxisInner(chartId, year = null) {
+    const meta = statChartMeta[chartId];
+    if (!meta) return '';
+    const shown = year || (activeYearFilter !== 'all' ? activeYearFilter : null);
+    if (shown && meta.readouts[shown]) return `<span class="stat-chart-readout">${esc(meta.readouts[shown])}</span>`;
+    return `<span>${esc(meta.first)}</span><span>${esc(meta.last)}</span>`;
+  }
+
+  function statChartAxis(chartId, first, last, readouts) {
+    statChartMeta[chartId] = { first, last, readouts };
+    return `<div class="stat-chart-axis">${statAxisInner(chartId)}</div>`;
+  }
+
+  // One full-height click target per year, so narrow bars are easy to tap.
+  function statYearHits(years, centerOf, width, readouts) {
+    return years.map((year, i) => {
+      const x0 = Math.max(0, centerOf(i) - width / 2), x1 = Math.min(100, centerOf(i) + width / 2);
+      const label = (readouts[year] || year) + (activeYearFilter === year ? '. Click to show all years' : '. Click to filter to ' + year);
+      return `<rect class="stat-hit" data-stat-year="${year}" x="${x0.toFixed(2)}" y="0" width="${(x1 - x0).toFixed(2)}" height="40" fill="transparent" tabindex="0" role="button" aria-label="${esc(label)}"/>`;
+    }).join('');
   }
 
   function statLegend(items) {
@@ -6447,34 +6479,42 @@
     return { x: i * slot + (slot - width) / 2, width };
   }
 
+  function plural(n, word) { return `${n} ${word}${n === 1 ? '' : 's'}`; }
+
   function volumeChartHtml(series) {
     const vols = series.map(s => s.rows.reduce((t, c) => t + (parseFloat(c.loanamt) || 0), 0));
     const max = Math.max(0, ...vols);
     if (!max || series.length < 2) return '';
+    const readouts = {};
     const bars = vols.map((v, i) => {
+      readouts[series[i].year] = `${series[i].year} · ${fmtCompactMoney(v)} · ${plural(series[i].rows.length, 'loan')}`;
       const { x, width } = statColumnX(i, vols.length);
       const h = v ? Math.max(1.5, v / max * 38) : 0;
-      const fill = statYearOn(series[i].year) ? STAT_CHART_ACCENT : STAT_CHART_MUTED;
-      return `<rect x="${x.toFixed(2)}" y="${(40 - h).toFixed(2)}" width="${width.toFixed(2)}" height="${h.toFixed(2)}" fill="${fill}"><title>${series[i].year}: ${fmtCompactMoney(v)}</title></rect>`;
+      return `<rect x="${x.toFixed(2)}" y="${(40 - h).toFixed(2)}" width="${width.toFixed(2)}" height="${h.toFixed(2)}" fill="${statYearOn(series[i].year) ? STAT_CHART_ACCENT : STAT_CHART_MUTED}"/>`;
     }).join('');
-    return statChartSvg(bars) + statChartAxis(series[0].year, series[series.length - 1].year);
+    const slot = 100 / series.length;
+    const hits = statYearHits(series.map(s => s.year), i => i * slot + slot / 2, slot, readouts);
+    return statChartSvg(bars + hits) + statChartAxis('chart-volume', series[0].year, series[series.length - 1].year, readouts);
   }
 
   function purposeChartHtml(series) {
     const counts = series.map(s => ({ p: s.rows.filter(c => c.pr === 'P').length, r: s.rows.filter(c => c.pr === 'R').length }));
     const max = Math.max(0, ...counts.map(c => c.p + c.r));
     if (!max || series.length < 2) return '';
+    const readouts = {};
     const bars = counts.map((c, i) => {
+      readouts[series[i].year] = `${series[i].year} · ${plural(c.p, 'purchase')} · ${plural(c.r, 'refi')}`;
       const { x, width } = statColumnX(i, counts.length);
       const ph = c.p / max * 38, rh = c.r / max * 38;
       const dim = statYearOn(series[i].year) ? '' : ' opacity="0.3"';
-      const tip = `<title>${series[i].year}: ${c.p} purchase${c.p === 1 ? '' : 's'}, ${c.r} refi${c.r === 1 ? '' : 's'}</title>`;
-      return `<g${dim}>${tip}`
+      return `<g${dim}>`
         + (ph ? `<rect x="${x.toFixed(2)}" y="${(40 - ph).toFixed(2)}" width="${width.toFixed(2)}" height="${ph.toFixed(2)}" fill="${STAT_CHART_ACCENT}"/>` : '')
         + (rh ? `<rect x="${x.toFixed(2)}" y="${(40 - ph - rh - (ph ? 1 : 0)).toFixed(2)}" width="${width.toFixed(2)}" height="${rh.toFixed(2)}" fill="${STAT_CHART_REFI}"/>` : '')
         + '</g>';
     }).join('');
-    return statChartSvg(bars) + statChartAxis(series[0].year, series[series.length - 1].year)
+    const slot = 100 / series.length;
+    const hits = statYearHits(series.map(s => s.year), i => i * slot + slot / 2, slot, readouts);
+    return statChartSvg(bars + hits) + statChartAxis('chart-purpose', series[0].year, series[series.length - 1].year, readouts)
       + statLegend([['Purchase', STAT_CHART_ACCENT], ['Refi', STAT_CHART_REFI]]);
   }
 
@@ -6487,19 +6527,23 @@
     const market = marketRates?.thirtyYear?.rate;
     const values = points.map(p => p.rate).concat(market ? [market] : []);
     const lo = Math.min(...values) - 0.4, hi = Math.max(...values) + 0.4;
-    const x = i => 2 + i * 96 / (points.length - 1);
+    const step = 96 / (points.length - 1);
+    const x = i => 2 + i * step;
     const y = r => 38 - (r - lo) / (hi - lo) * 36;
     const stroke = 'vector-effect="non-scaling-stroke" stroke-linecap="round" stroke-linejoin="round" fill="none"';
     const marketLine = market
-      ? `<line x1="0" x2="100" y1="${y(market).toFixed(2)}" y2="${y(market).toFixed(2)}" stroke="#93a4b8" stroke-width="1.5" stroke-dasharray="5 4" vector-effect="non-scaling-stroke"><title>Market 30-yr: ${market.toFixed(2)}%</title></line>`
+      ? `<line x1="0" x2="100" y1="${y(market).toFixed(2)}" y2="${y(market).toFixed(2)}" stroke="#93a4b8" stroke-width="1.5" stroke-dasharray="5 4" vector-effect="non-scaling-stroke"/>`
       : '';
     const line = `<polyline points="${points.map((p, i) => x(i).toFixed(2) + ',' + y(p.rate).toFixed(2)).join(' ')}" stroke="${STAT_CHART_ACCENT}" stroke-width="2" ${stroke}/>`;
     const markYear = activeYearFilter === 'all' ? points[points.length - 1].year : activeYearFilter;
     const dots = points.map((p, i) =>
-      `<path d="M${x(i).toFixed(2)} ${y(p.rate).toFixed(2)}h0.01" stroke="${STAT_CHART_ACCENT}" stroke-width="${p.year === markYear ? 7 : 0}" ${stroke}><title>${p.year}: ${p.rate.toFixed(2)}%</title></path>`).join('');
+      `<path d="M${x(i).toFixed(2)} ${y(p.rate).toFixed(2)}h0.01" stroke="${STAT_CHART_ACCENT}" stroke-width="${p.year === markYear ? 7 : 0}" ${stroke}/>`).join('');
+    const readouts = Object.fromEntries(points.map(p => [p.year, `${p.year} · avg ${p.rate.toFixed(2)}%`]));
+    const hits = statYearHits(points.map(p => p.year), x, step, readouts);
     const legend = [['Clients', STAT_CHART_ACCENT, 'line']];
     if (market) legend.push(['Market ' + market.toFixed(2) + '%', '', 'dash']);
-    return statChartSvg(marketLine + line + dots) + statChartAxis(points[0].year, points[points.length - 1].year) + statLegend(legend);
+    return statChartSvg(marketLine + line + dots + hits)
+      + statChartAxis('chart-rate', points[0].year, points[points.length - 1].year, readouts) + statLegend(legend);
   }
 
   function ownershipChartHtml(rows) {
@@ -6507,28 +6551,66 @@
     const counts = {};
     rows.forEach(c => { const s = clientOwnership(c); counts[s] = (counts[s] || 0) + 1; });
     const parts = STAT_CHART_OWNERSHIP.filter(([status]) => counts[status]);
+    const selected = parts.some(([status]) => status === activeOwnershipFilter) ? activeOwnershipFilter : null;
     let x = 0;
     const gap = parts.length > 1 ? 0.8 : 0;
     const usable = 100 - gap * (parts.length - 1);
+    const label = status => {
+      const pct = Math.round(counts[status] / rows.length * 100);
+      return `${OWNERSHIP_META[status].short}: ${plural(counts[status], 'client')}, ${pct}%`
+        + (selected === status ? '. Click to show all' : '. Click to filter');
+    };
     const bars = parts.map(([status, color]) => {
       const width = counts[status] / rows.length * usable;
-      const rect = `<rect x="${x.toFixed(2)}" y="0" width="${width.toFixed(2)}" height="40" fill="${color}"><title>${OWNERSHIP_META[status].short}: ${counts[status]}</title></rect>`;
+      const dim = selected && selected !== status ? ' opacity="0.3"' : '';
+      const rect = `<rect class="stat-hit" data-stat-own="${status}" x="${x.toFixed(2)}" y="0" width="${width.toFixed(2)}" height="40" fill="${color}"${dim} tabindex="0" role="button" aria-label="${esc(label(status))}"/>`;
       x += width + gap;
       return rect;
     }).join('');
-    return statChartSvg(bars, 'meter') + statLegend(parts.map(([status, color]) => [OWNERSHIP_META[status].short + ' ' + counts[status], color]));
+    const legend = `<div class="stat-chart-legend">${parts.map(([status, color]) =>
+      `<button type="button" class="stat-legend-btn${selected === status ? ' active' : ''}${selected && selected !== status ? ' dim' : ''}" data-stat-own="${status}" aria-label="${esc(label(status))}" aria-pressed="${selected === status}"><i style="background:${color}"></i>${esc(OWNERSHIP_META[status].short)} ${counts[status]}</button>`).join('')}</div>`;
+    return statChartSvg(bars, 'meter') + legend;
   }
 
   function renderStatCharts(scopedClients) {
     const yearRows = activeYearFilter === 'all' ? scopedClients : getFilteredClients({ includeYear: false });
+    const ownershipRows = activeOwnershipFilter === 'all' ? scopedClients : getFilteredClients({ includeOwnership: false });
     const series = statYearSeries(yearRows);
     document.getElementById('chart-volume').innerHTML = volumeChartHtml(series);
     document.getElementById('chart-rate').innerHTML = rateChartHtml(series);
     document.getElementById('chart-purpose').innerHTML = purposeChartHtml(series);
-    document.getElementById('chart-ownership').innerHTML = ownershipChartHtml(scopedClients);
-    const confirmed = scopedClients.filter(c => ['verified', 'trust', 'entity'].includes(clientOwnership(c))).length;
-    document.getElementById('stat-ownership-confirmed').textContent = scopedClients.length
-      ? Math.round(confirmed / scopedClients.length * 100) + '%' : '—';
+    document.getElementById('chart-ownership').innerHTML = ownershipChartHtml(ownershipRows);
+    const confirmed = ownershipRows.filter(c => ['verified', 'trust', 'entity'].includes(clientOwnership(c))).length;
+    document.getElementById('stat-ownership-confirmed').textContent = ownershipRows.length
+      ? Math.round(confirmed / ownershipRows.length * 100) + '%' : '—';
+  }
+
+  function statChartClick(e) {
+    const yearHit = e.target.closest?.('[data-stat-year]');
+    if (yearHit) {
+      const year = yearHit.dataset.statYear;
+      setYearFilter(activeYearFilter === year ? 'all' : year);
+      return;
+    }
+    const ownHit = e.target.closest?.('[data-stat-own]');
+    if (ownHit) {
+      const status = ownHit.dataset.statOwn;
+      setOwnershipFilter(activeOwnershipFilter === status ? 'all' : status);
+    }
+  }
+
+  function statChartHover(e) {
+    const chart = e.target.closest?.('.stat-chart');
+    const axis = chart && chart.querySelector('.stat-chart-axis');
+    if (!axis) return;
+    if (e.type === 'mouseout') {
+      const next = e.relatedTarget && e.relatedTarget.closest?.('[data-stat-year]');
+      if (next && chart.contains(next)) return;
+      axis.innerHTML = statAxisInner(chart.id);
+      return;
+    }
+    const hit = e.target.closest('[data-stat-year]');
+    axis.innerHTML = statAxisInner(chart.id, hit ? hit.dataset.statYear : null);
   }
 
   function updateStats(scopedClients = getFilteredClients()) {
@@ -7324,6 +7406,19 @@
   };
   const RELEASE_NOTES = [
     {
+      id: '2026-12-13-clickable-charts',
+      date: '2026-12-13',
+      title: 'Click the dashboard charts to filter',
+      summary: [
+        'Click a year in any dashboard chart to filter to that year, or a color in the ownership bar to filter by status. Click it again to clear.'
+      ],
+      details: [
+        ['new', 'Clicking a year in Loan Volume, Avg Interest Rate, or Purchases · Refinances sets the year filter for the whole dashboard and client list.'],
+        ['new', 'Clicking a status in the Ownership Confirmed bar or its legend filters the list to that status.'],
+        ['improved', 'The selected year\'s numbers show under each chart, such as volume and loan count. On a computer, pointing at a year shows them too.']
+      ]
+    },
+    {
       id: '2026-12-13-dashboard-charts',
       date: '2026-12-13',
       title: 'Charts on the dashboard tiles',
@@ -7935,6 +8030,16 @@
   });
   document.getElementById('partnerDrawerOverlay').addEventListener('click', function(e) {
     if (e.target === this) closePartnerDrawer();
+  });
+  const statsGrid = document.querySelector('.stats');
+  statsGrid.addEventListener('click', statChartClick);
+  statsGrid.addEventListener('mouseover', statChartHover);
+  statsGrid.addEventListener('mouseout', statChartHover);
+  statsGrid.addEventListener('keydown', function(e) {
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('rect.stat-hit')) {
+      e.preventDefault();
+      statChartClick(e);
+    }
   });
   document.getElementById('refiWatchCard').addEventListener('keydown', function(e) {
     if (e.key === 'Enter' || e.key === ' ') {
