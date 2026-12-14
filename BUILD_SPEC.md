@@ -116,6 +116,7 @@ Ownership verification (written by the backend)
 - `addressEnrichmentLastAttemptAt` — epoch ms of last enrichment attempt
 - `soldConfirmedAt` — epoch ms the user marked an NLOR loan Sold (Mark as Sold in the record). Written only by the app; it counts only while `ownershipStatus` is `nlor`, so a later Verified result overrides it
 - `reprintLabel` — `true` while the record is checked Add to reprint list (record header); removed by unchecking or Clear Added on Mailers
+- `birthdayDoneYear1`, `birthdayDoneYear2`, `anniversaryDoneYear` — the year that birthday or loan anniversary was marked Done on Today's Work
 - `samePropertyReviewedAt` — epoch ms the user cleared a Same Property flag with Looks right
 
 Indexed on: `closing`, `borrower1last`, `referral`, `program` (see `firebase-rules.json`).
@@ -134,6 +135,8 @@ User preferences
 - `nlor` — "name listed on record" differs; an owner was found but does not match.
 
 The dashboard deduplicates raw records into "current rows" before counting. The snapshot script reproduces this dedup so morning counts match the UI exactly.
+
+**Today's Work** (dashboard card and menu, `renderTodayPage`) is one queue built from the existing lists, in priority order: birthdays and loan anniversaries from 3 days back through 7 days ahead (all shown; today first, then belated, then upcoming; Done writes `birthdayDoneYear1`/`2` or `anniversaryDoneYear` with the year, and done items stay dimmed with Undo), Refi Watch active candidates (follow-ups due first, then by rate above market; 10 at a time), Ownership (Same Property flags, then clients whose deciding loan the county shows under another owner, newest result first; 5 at a time), and Address Review (queue order; 5 at a time). Batched sections refill as items clear. Skip today hides an item on that device until midnight (localStorage, per user). Unverified homes outside Ada and Canyon are left to the Needs Follow-up filter.
 
 **Same Property** (dashboard filter and record badge) flags a loan that shares its property with other loans when the county has not confirmed it as owner (not Verified, Trust, or Entity), it is not marked Sold or reviewed, and its borrower names do not match the confirmed owner loan at that address, or, with no confirmed owner there, every other loan at it. This catches misspelled names and borrowers under another last name while leaving refinances by the same people alone. The record shows the other loans with their status and county owner name, and Looks right clears the flag.
 

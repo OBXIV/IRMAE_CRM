@@ -742,7 +742,7 @@
 
     .market-panel {
       display: grid;
-      grid-template-columns: repeat(3, minmax(180px, 1fr));
+      grid-template-columns: repeat(4, minmax(160px, 1fr));
       gap: 14px;
       margin-bottom: 20px;
     }
@@ -756,6 +756,27 @@
       border-left: 3px solid var(--accent);
     }
     .market-card.watch { border-left-color: var(--warn); cursor: pointer; }
+    .market-card.today { border-left-color: #38bdf8; cursor: pointer; }
+    .market-card.today:hover { border-color: rgba(56, 189, 248, 0.48); }
+    .today-section { margin-top: 18px; }
+    .today-section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+    .today-section-head h3 { margin: 0; color: var(--muted); font-size: 0.78rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.7px; }
+    .today-section-head h3 span { color: var(--faint); font-weight: 700; }
+    .today-more { padding: 0; border: 0; background: none; color: #7dd3fc; font-size: 0.82rem; font-weight: 700; cursor: pointer; }
+    .today-more:hover { text-decoration: underline; }
+    .today-list { display: grid; gap: 8px; }
+    .today-item { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 14px; padding: 11px 14px; border: 1px solid var(--line); border-radius: 8px; background: rgba(8, 13, 23, 0.48); }
+    .today-item.done { opacity: 0.55; }
+    .today-item-main { flex: 1 1 260px; min-width: 0; }
+    .today-item-main .badge { margin-right: 6px; }
+    .today-item-name { padding: 0; border: 0; background: none; color: var(--text); font-size: 0.95rem; font-weight: 750; text-align: left; cursor: pointer; }
+    .today-item-name:hover { text-decoration: underline; }
+    .today-item-sub { margin-top: 3px; color: var(--muted); font-size: 0.8rem; overflow-wrap: anywhere; }
+    .today-item-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    .today-item-actions .btn { padding: 6px 10px; font-size: 0.78rem; }
+    .today-contact { color: #7dd3fc; font-size: 0.8rem; font-weight: 700; text-decoration: none; margin-right: 4px; }
+    .today-contact:hover { text-decoration: underline; }
+    .today-quiet { color: var(--faint); font-size: 0.84rem; padding: 4px 2px; }
     .market-card.watch.active { background: rgba(245, 158, 11, 0.14); border-color: rgba(245, 158, 11, 0.46); }
     .market-card .rate-value { font-size: 1.95rem; line-height: 1; font-weight: 850; color: var(--text); }
     .market-card .rate-label { margin-top: 7px; color: var(--muted); font-size: 0.76rem; font-weight: 750; text-transform: uppercase; letter-spacing: 0.7px; }
@@ -1381,7 +1402,7 @@
       .stat-card.referral-stat .num { font-size: 0.92rem; }
       .metric-detail { margin-top: 5px; font-size: 0.66rem; }
       .form-grid, .form-grid-3 { grid-template-columns: 1fr; }
-      .market-panel { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
+      .market-panel { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
       .market-card { padding: 10px; }
       .market-card .rate-value { font-size: 1.2rem; }
       .market-card .rate-label { margin-top: 5px; font-size: 0.6rem; letter-spacing: 0.4px; }
@@ -1574,6 +1595,7 @@
       <button class="btn menu-trigger" id="actionMenuButton" onclick="toggleActionMenu(event)" aria-label="Client menu" aria-expanded="false">☰<span class="notify-dot" id="menuNotifyDot" hidden></span></button>
       <div class="action-menu" id="actionMenu">
         <button class="menu-item" onclick="openReleaseNotes()">What's new<span class="notify-dot" id="menuItemNotifyDot" hidden></span></button>
+        <button class="menu-item" onclick="openTodayPage()">Today's Work</button>
         <button class="menu-item" onclick="openMailMergePage()">Mailers / Mail Merge</button>
         <button class="menu-item" onclick="openAddressReviewPage()">Address Review</button>
         <button class="menu-item" onclick="openBirthdayPage()">Birthday Outreach</button>
@@ -1611,6 +1633,11 @@
   </div>
 
   <div class="market-panel" id="marketPanel">
+    <div class="market-card today" id="todayWorkCard" onclick="openTodayPage()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openTodayPage();}" role="button" tabindex="0">
+      <div class="rate-value" id="todayWorkCount">—</div>
+      <div class="rate-label">Today's Work</div>
+      <div class="rate-note">Calls, refi follow-ups, and reviews for today.</div>
+    </div>
     <div class="market-card">
       <div class="rate-value" id="rate30">—</div>
       <div class="rate-label">National 30-Yr Fixed</div>
@@ -1895,6 +1922,25 @@
     <div id="addrReviewNotice"></div>
     <div id="addrReviewFocus"></div>
     <div class="addr-review-list" id="addrReviewList"></div>
+  </section>
+
+  <section class="page-view mailmerge-page" id="todayView" hidden>
+    <div class="page-head">
+      <div>
+        <div class="page-kicker" id="todayDate">Today</div>
+        <h2>Today's Work</h2>
+      </div>
+      <button class="btn btn-cancel" onclick="closeTodayPage()">Back to Dashboard</button>
+    </div>
+
+    <div class="mailmerge-controls">
+      <div class="filter-group">
+        <div class="filter-label">Show</div>
+        <div class="year-filter-buttons" id="todayFilterButtons"></div>
+      </div>
+    </div>
+    <p class="mailmerge-rule-note" id="todayNote"></p>
+    <div id="todaySections"></div>
   </section>
 
   <section class="page-view mailmerge-page" id="releaseNotesView" hidden>
@@ -2726,6 +2772,7 @@
       invalidateClientViewCache();
       hideBanner();
       renderTable();
+      refreshTodayWork();
       syncCanonicalReferralNames(val);
       syncCanonicalPhoneNumbers(val);
     }, err => {
@@ -3255,6 +3302,7 @@
       invalidateClientViewCache();
       renderTable();
       if (selectedClientId === id) renderClientDrawer();
+      refreshTodayWork();
       showBanner(bannerMsg);
       setTimeout(hideBanner, 1800);
     } catch (err) {
@@ -3409,6 +3457,7 @@
       marketRates = await response.json();
       renderMortgageRates();
       renderTable();
+      refreshTodayWork();
     } catch (err) {
       document.getElementById('rate30Note').textContent = 'Could not load market rates.';
       document.getElementById('rate15Note').textContent = 'Could not load market rates.';
@@ -5032,6 +5081,383 @@
     const w = window.open('', '_blank');
     if (w) { w.document.write(html); w.document.close(); }
     else { downloadBlob(html, 'text/html', `irmae_labels_${new Date().toISOString().slice(0,10)}.html`); }
+  }
+
+  // ── Today's Work ─────────────────────────────────────────
+  // One queue built from the existing worklists. Date-bound outreach is shown
+  // in full; the long queues show a few at a time, refilling as items clear.
+  const TODAY_SECTIONS = [
+    { key: 'outreach',  label: 'Birthdays & Anniversaries', batch: Infinity },
+    { key: 'refi',      label: 'Refi Watch',                batch: 10 },
+    { key: 'ownership', label: 'Ownership',                 batch: 5 },
+    { key: 'address',   label: 'Address Review',            batch: 5 }
+  ];
+  const TODAY_BACK_DAYS = 3;
+  const TODAY_AHEAD_DAYS = 7;
+  const WEEKDAYS_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const WEEKDAYS_FULL = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  let todayFilter = 'all';
+
+  function localDateKey(d = new Date()) {
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+
+  // Skip today lives on this device only and clears at midnight.
+  function todaySkipStorageKey() {
+    return 'irmae-today-skipped:' + (currentUser?.uid || '');
+  }
+
+  function todaySkipped() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(todaySkipStorageKey()) || '{}');
+      return new Set(saved.date === localDateKey() ? saved.keys || [] : []);
+    } catch (err) {
+      return new Set();
+    }
+  }
+
+  function skipTodayItem(key) {
+    const keys = todaySkipped();
+    keys.add(key);
+    try { localStorage.setItem(todaySkipStorageKey(), JSON.stringify({ date: localDateKey(), keys: [...keys] })); } catch (err) {}
+    refreshTodayWork();
+  }
+
+  // This year's birthday or anniversary (or the neighboring year's, across New
+  // Year) if it falls within the window. Feb 29 falls on Feb 28 otherwise.
+  function todayOccurrence(isoDate, today) {
+    const d = parseIsoLocalDate(isoDate);
+    if (!d) return null;
+    for (const year of [today.getFullYear() - 1, today.getFullYear(), today.getFullYear() + 1]) {
+      let date = new Date(year, d.getMonth(), d.getDate());
+      if (date.getMonth() !== d.getMonth()) date = new Date(year, d.getMonth() + 1, 0);
+      const days = Math.round((date - today) / 86400000);
+      if (days >= -TODAY_BACK_DAYS && days <= TODAY_AHEAD_DAYS) return { date, days, year, since: d.getFullYear() };
+    }
+    return null;
+  }
+
+  function todayWhen(occ) {
+    if (occ.days === 0) return 'Today';
+    if (occ.days === 1) return 'Tomorrow';
+    const label = `${WEEKDAYS_SHORT[occ.date.getDay()]} ${MONTHS_SHORT[occ.date.getMonth()]} ${occ.date.getDate()}`;
+    return occ.days < 0 ? 'Belated, was ' + label : label;
+  }
+
+  // Today first, then belated (oldest first), then the week ahead.
+  function todayOutreachRank(occ) {
+    if (occ.days === 0) return -100;
+    return occ.days < 0 ? -50 + occ.days : occ.days;
+  }
+
+  function todayDoneAction(id, field, year, done) {
+    return done
+      ? `<span class="sub">Done</span><button class="btn btn-cancel" onclick="markOutreachDone('${esc(id)}', '${field}', null)">Undo</button>`
+      : `<button class="btn btn-success" onclick="markOutreachDone('${esc(id)}', '${field}', ${year})">Done</button>`;
+  }
+
+  function markOutreachDone(id, field, year) {
+    return updateLoanFields(id, { [field]: year }, year ? 'Marked done.' : 'Done mark removed.');
+  }
+
+  function todayBirthdayItems(today) {
+    const seen = new Set();
+    const items = [];
+    [...clients].sort(compareLoansNewestFirst).forEach(c => {
+      [1, 2].forEach(n => {
+        if (!c['birthday' + n] || c['deceased' + n]) return;
+        const occ = todayOccurrence(c['birthday' + n], today);
+        if (!occ) return;
+        const first = String(c['borrower' + n + 'first'] || '').trim();
+        const last = String(c['borrower' + n + 'last'] || '').trim();
+        const legalName = [first, last].filter(Boolean).join(' ') || primaryBorrower(c);
+        const key = `${legalName}|${occ.date.getMonth()}-${occ.date.getDate()}`.toLowerCase();
+        if (seen.has(key)) return;
+        seen.add(key);
+        const done = Number(c['birthdayDoneYear' + n]) === occ.year;
+        if (done && occ.days < 0) return;
+        const preferred = c['useNickname' + n] ? String(c['nickname' + n] || '').trim() : '';
+        const name = preferred ? [preferred, last].filter(Boolean).join(' ') : legalName;
+        const household = householdRecipient(c);
+        const turning = occ.since > 1900 ? occ.year - occ.since : null;
+        items.push({
+          key: `birthday:${c.id}:${n}`,
+          section: 'outreach',
+          rank: todayOutreachRank(occ),
+          done,
+          id: c.id,
+          tag: '<span class="badge badge-enriched">Birthday</span>',
+          name,
+          sub: [todayWhen(occ), turning != null ? 'turns ' + turning : '', household && household !== name ? household : ''].filter(Boolean).join(' · '),
+          phone: String(c['cell' + n] || c.cell1 || '').trim(),
+          email: String(c['email' + n] || c.email1 || '').trim(),
+          actions: [todayDoneAction(c.id, 'birthdayDoneYear' + n, occ.year, done)]
+        });
+      });
+    });
+    return items;
+  }
+
+  function todayAnniversaryItems(today) {
+    const items = [];
+    currentClientRows().forEach(c => {
+      if (clientOwnership(c) === 'nlor' || !hasLivingBorrower(c)) return;
+      const occ = todayOccurrence(c.closing, today);
+      if (!occ) return;
+      const years = occ.year - occ.since;
+      if (years < 1) return;
+      const done = Number(c.anniversaryDoneYear) === occ.year;
+      if (done && occ.days < 0) return;
+      items.push({
+        key: `anniversary:${c.id}`,
+        section: 'outreach',
+        rank: todayOutreachRank(occ),
+        done,
+        id: c.id,
+        tag: '<span class="badge badge-trust">Anniversary</span>',
+        name: householdRecipient(c),
+        sub: [todayWhen(occ), `${years}-year loan anniversary`, fullAddress(c)].filter(Boolean).join(' · '),
+        phone: String(c.cell1 || '').trim(),
+        email: String(c.email1 || '').trim(),
+        actions: [todayDoneAction(c.id, 'anniversaryDoneYear', occ.year, done)]
+      });
+    });
+    return items;
+  }
+
+  // Follow-ups that are due first, then new candidates by how far the rate is
+  // above the market.
+  function todayRefiItems() {
+    const market = marketRates?.thirtyYear?.rate || 0;
+    return currentClientRows().filter(isActiveRefiCandidate).map(c => {
+      const state = refiWorklistState(c);
+      const spread = parseFloat(c.rate) - market;
+      const id = esc(c.id);
+      return {
+        key: `refi:${c.id}`,
+        section: 'refi',
+        rank: (state === 'followup' ? 0 : 100) - (isNaN(spread) ? 0 : spread),
+        id: c.id,
+        tag: refiWatchBadge(c),
+        name: householdRecipient(c),
+        sub: [
+          c.rate ? 'Rate ' + fmtRate(c.rate) : '',
+          isAioRefiWatch(c) ? `AIO ${AIO_REFI_WATCH_YEARS}+ years` : '',
+          c.refiContactedAt ? 'last contacted ' + fmtTimestamp(c.refiContactedAt) : '',
+          c.closing ? 'closed ' + fmtShortDate(c.closing) : ''
+        ].filter(Boolean).join(' · '),
+        phone: String(c.cell1 || '').trim(),
+        email: String(c.email1 || '').trim(),
+        actions: [
+          `<button class="btn btn-success" onclick="markRefiContacted('${id}')">Contacted</button>`,
+          `<button class="btn btn-edit" onclick="snoozeRefi('${id}',30)">Snooze 30d</button>`
+        ]
+      };
+    });
+  }
+
+  // The loan Needs Follow-up is judged on: the newest unsold primary, else the
+  // newest unsold loan.
+  function followupLoan(c) {
+    const loans = relatedLoansForClient(c).filter(loan => !isSoldLoan(loan)).sort(compareLoansNewestFirst);
+    return loans.find(isPrimaryLoan) || loans[0] || null;
+  }
+
+  // Same Property flags, then clients whose home the county now shows under
+  // another owner, newest county result first. Unverified homes outside Ada
+  // and Canyon stay on the Needs Follow-up filter only.
+  function todayOwnershipItems() {
+    const items = [];
+    currentClientRows().forEach(c => {
+      samePropertyReviewLoans(c).forEach(loan => {
+        const others = samePropertyReview(loan).others.map(loanBorrowerNames).join(', ');
+        items.push({
+          key: `sameprop:${loan.id}`,
+          section: 'ownership',
+          rank: -1e15,
+          id: loan.id,
+          tag: '<span class="badge badge-review">Same property</span>',
+          name: loanBorrowerNames(loan),
+          sub: [fullAddress(loan), 'also at this address: ' + others].filter(Boolean).join(' · '),
+          actions: [`<button class="btn btn-success" onclick="markSamePropertyReviewed('${esc(loan.id)}')">Looks right</button>`]
+        });
+      });
+      if (!clientNeedsFollowup(c)) return;
+      const loan = followupLoan(c);
+      if (!loan || clientOwnership(loan) !== 'nlor' || !loan.ownershipOwnerName) return;
+      items.push({
+        key: `nlor:${loan.id}`,
+        section: 'ownership',
+        rank: -Number(loan.ownershipCheckedAt || 0),
+        id: loan.id,
+        tag: '<span class="badge badge-nlor">NLOR</span>',
+        name: householdRecipient(c),
+        sub: [`County owner: ${loan.ownershipOwnerName}`, fullAddress(loan)].filter(Boolean).join(' · '),
+        phone: String(c.cell1 || '').trim(),
+        email: String(c.email1 || '').trim(),
+        actions: [`<button class="btn btn-success" onclick="setLoanSold('${esc(loan.id)}', true)">Mark as Sold</button>`]
+      });
+    });
+    return items;
+  }
+
+  function todayAddressItems() {
+    return addressReviewQueue('all').map((c, index) => ({
+      key: `address:${c.id}`,
+      section: 'address',
+      rank: index,
+      id: c.id,
+      tag: '<span class="badge badge-unverified">Address</span>',
+      name: householdRecipient(c),
+      sub: [ADDRESS_REVIEW_LABELS[addressReviewCategory(c)] || 'Address review', fullAddress(c) || 'no address on file'].join(' · '),
+      actions: [`<button class="btn btn-edit" onclick="openTodayAddressFix('${esc(c.id)}')">Fix</button>`]
+    }));
+  }
+
+  function todaySectionItems() {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const skipped = todaySkipped();
+    const all = [
+      ...todayBirthdayItems(today),
+      ...todayAnniversaryItems(today),
+      ...todayRefiItems(),
+      ...todayOwnershipItems(),
+      ...todayAddressItems()
+    ].filter(item => !skipped.has(item.key));
+    const bySection = {};
+    TODAY_SECTIONS.forEach(section => {
+      const items = all.filter(item => item.section === section.key)
+        .sort((a, b) => (a.done ? 1 : 0) - (b.done ? 1 : 0) || a.rank - b.rank);
+      const open = items.filter(item => !item.done);
+      bySection[section.key] = {
+        total: open.length,
+        shown: [...open.slice(0, section.batch), ...items.filter(item => item.done)]
+      };
+    });
+    return bySection;
+  }
+
+  function todayOpenCount(bySection) {
+    return TODAY_SECTIONS.reduce((sum, section) => sum + Math.min(bySection[section.key].total, section.batch), 0);
+  }
+
+  function refreshTodayWork() {
+    const view = document.getElementById('todayView');
+    if (view && !view.hidden) { renderTodayPage(); return; }
+    const count = document.getElementById('todayWorkCount');
+    if (count && clients.length) count.textContent = todayOpenCount(todaySectionItems());
+  }
+
+  function phoneHref(phone) {
+    return String(phone || '').replace(/[^\d+]/g, '');
+  }
+
+  function todayItemHtml(item) {
+    const contact = item.done ? '' : [
+      item.phone ? `<a class="today-contact" href="tel:${esc(phoneHref(item.phone))}">Call</a>` : '',
+      item.phone ? `<a class="today-contact" href="sms:${esc(phoneHref(item.phone))}">Text</a>` : '',
+      item.email ? `<a class="today-contact" href="mailto:${esc(item.email)}">Email</a>` : ''
+    ].join('');
+    return `
+      <div class="today-item${item.done ? ' done' : ''}">
+        <div class="today-item-main">
+          <div>${item.tag}<button class="today-item-name" onclick="openClientDrawer('${esc(item.id)}', false)">${esc(item.name)}</button></div>
+          <div class="today-item-sub">${esc(item.sub)}</div>
+        </div>
+        <div class="today-item-actions">
+          ${contact}
+          ${item.actions.join('')}
+          ${item.done ? '' : `<button class="btn btn-cancel" onclick="skipTodayItem('${esc(item.key)}')">Skip today</button>`}
+        </div>
+      </div>`;
+  }
+
+  const TODAY_MORE = {
+    outreach: { label: 'Birthday Outreach', action: 'openBirthdayPage' },
+    refi: { label: 'All Refi Watch', action: 'openTodayRefiWatch' },
+    ownership: { label: 'All Needs Follow-up', action: 'openTodayFollowups' },
+    address: { label: 'Open Address Review', action: 'openAddressReviewPage' }
+  };
+
+  function renderTodayPage() {
+    const now = new Date();
+    document.getElementById('todayDate').textContent = `${WEEKDAYS_FULL[now.getDay()]}, ${MONTHS_FULL[now.getMonth()]} ${now.getDate()}`;
+    const bySection = todaySectionItems();
+    const openCount = todayOpenCount(bySection);
+    document.getElementById('todayWorkCount').textContent = openCount;
+
+    const filters = [{ key: 'all', label: 'All', count: openCount },
+      ...TODAY_SECTIONS.map(s => ({ key: s.key, label: s.label, count: Math.min(bySection[s.key].total, s.batch) }))];
+    document.getElementById('todayFilterButtons').innerHTML = filters.map(f => `
+      <button class="year-filter-btn${todayFilter === f.key ? ' active' : ''}" onclick="setTodayFilter('${f.key}')" aria-pressed="${todayFilter === f.key}">
+        ${esc(f.label)} <span class="filter-count">${f.count}</span>
+      </button>`).join('');
+
+    document.getElementById('todayNote').textContent = `Birthdays and loan anniversaries from ${TODAY_BACK_DAYS} days ago through the next ${TODAY_AHEAD_DAYS} days, refi follow-ups, ownership results to settle, and the next address fixes. The longer lists show a few at a time and refill as you clear them. Skip today hides an item on this device until tomorrow.`;
+
+    document.getElementById('todaySections').innerHTML = TODAY_SECTIONS
+      .filter(section => todayFilter === 'all' || todayFilter === section.key)
+      .map(section => {
+        const { total, shown } = bySection[section.key];
+        const openShown = shown.filter(item => !item.done).length;
+        const countText = total > openShown ? `${openShown} of ${total}` : String(total);
+        const more = TODAY_MORE[section.key];
+        return `
+          <div class="today-section">
+            <div class="today-section-head">
+              <h3>${esc(section.label)} <span>${countText}</span></h3>
+              <button class="today-more" onclick="leaveTodayFor('${more.action}')">${esc(more.label)} →</button>
+            </div>
+            <div class="today-list">
+              ${shown.length ? shown.map(todayItemHtml).join('') : '<div class="today-quiet">Nothing due.</div>'}
+            </div>
+          </div>`;
+      }).join('');
+  }
+
+  function setTodayFilter(key) {
+    todayFilter = key;
+    renderTodayPage();
+  }
+
+  function openTodayPage() {
+    closeClientDrawer();
+    closePartnerDrawer();
+    closeActionMenu();
+    document.querySelectorAll('.page-view').forEach(view => { view.hidden = view.id !== 'todayView'; });
+    document.getElementById('referralPartnersView').hidden = true;
+    renderTodayPage();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function closeTodayPage() {
+    closeClientDrawer();
+    document.getElementById('todayView').hidden = true;
+    document.getElementById('dashboardView').hidden = false;
+    refreshTodayWork();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  // Other pages open from the dashboard, so return there first.
+  function leaveTodayFor(action) {
+    closeTodayPage();
+    window[action]();
+  }
+
+  function openTodayRefiWatch() {
+    if (!showRefiOnly) toggleRefiFilter();
+  }
+
+  function openTodayFollowups() {
+    setOwnershipFilter('followup');
+  }
+
+  function openTodayAddressFix(id) {
+    closeTodayPage();
+    addressReviewFilter = 'all';
+    openAddressReviewPage();
+    focusAddressReview(id);
   }
 
   // ── Birthday outreach ────────────────────────────────────
@@ -6669,6 +7095,23 @@
     behind: 'Behind the scenes'
   };
   const RELEASE_NOTES = [
+    {
+      id: '2026-12-13-todays-work',
+      date: '2026-12-13',
+      title: 'Today\'s Work',
+      summary: [
+        'New Today\'s Work page: birthdays, loan anniversaries, refi follow-ups, ownership results, and address fixes in one list, most urgent first.',
+        'Open it from the new card on the dashboard or from the menu. Call, text, or email from each item, then mark it Done.'
+      ],
+      details: [
+        ['new', 'Birthdays and loan anniversaries from 3 days ago through the next 7 days. Today comes first, then belated ones, then the week ahead. Done marks this year\'s call as made; Undo reverses it.'],
+        ['new', 'Refi Watch follow-ups that are due, then new candidates with the highest rates, 10 at a time, with Contacted and Snooze right on the list.'],
+        ['new', 'Ownership: Same Property flags and homes the county now shows under someone else, 5 at a time, with Looks right and Mark as Sold.'],
+        ['new', 'The next 5 Address Review fixes. Fix opens that record in Address Review.'],
+        ['new', 'Skip today hides an item until tomorrow on that device. The longer lists refill as you clear items, and each section links to its full list.'],
+        ['improved', 'The dashboard rate panel has a fourth card, Today\'s Work, with the number of items waiting. On phones the four cards sit two by two.']
+      ]
+    },
     {
       id: '2026-12-13-reprint-list',
       date: '2026-12-13',
