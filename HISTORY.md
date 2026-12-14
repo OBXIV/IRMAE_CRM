@@ -99,6 +99,7 @@ Newest first. Commit hashes are in git; this table is the readable version.
 
 | Date | Change |
 |---|---|
+| 2026-12-13 | Dashboard tiles get small charts: loan volume by year, average rate by year against the market rate, purchases and refinances stacked by year, and a new Ownership Confirmed tile with a status bar. Purchases and Refinances share one tile. Year charts highlight the selected year; all follow the table's filters |
 | 2026-12-13 | The dashboard Refi Watch card opens Today's Work on its Refi Watch section instead of filtering the client table (the full Refi Watch filter is still one click away from that section) |
 | 2026-12-13 | Dashboard: the Mailers, Birthdays, and Anniversaries buttons are replaced by one Today's Work button with its item count (those pages stay in the menu); the button group no longer shrinks under the scope label at tablet widths |
 | 2026-12-13 | Printed labels drop off the reprint list: after printing, the label window asks to confirm, then records what each label said (`labelPrintedAs`) and clears hand-added flags. Fixed-name labels return only if the name or address changes again. Undo Last Print reverses a confirm made by mistake |
