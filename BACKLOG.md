@@ -11,16 +11,17 @@ Priority: P0 broken in production · P1 needed soon · P2 cleanup / hardening
 ## Open
 
 ### P1
-- [ ] **Confirm the catch-up finishes.** Run budget raised to 25 minutes on 2026-10-24. Check the due count (270 that day) drops each night and reaches zero; close this once it does.
-- [ ] **Work down the Address Review queue.** About 216 records as of 2026-10-24: roughly 189 missing city and zip, 25 needing a mailing address (second home / investment), 2 missing a street. Data entry in Address Review; a few have one-click fills. Also click **Clear old flags** once to retire the 151 leftover review flags.
+- [ ] **Decide how a hand-set ownership status survives the nightly check.** The nightly job rechecks every Ada/Canyon record each 30 days and always writes its own result. As of 2026-12-13, 12 records were set to Verified by hand after their last check while the county shows a different owner; their recheck (about Dec 20 to 23) will turn them back to NLOR, dropping those clients from mailers or into Held Back. Options: a manual-override flag the nightly job respects (with the county owner still shown), or treat the county result as final and use Mark as Sold / Address Review instead. Needs the owner's call before the recheck dates.
+- [ ] **Work down the Address Review queue.** 198 records as of 2026-12-13 (216 on 2026-10-24): 179 missing city and zip, 18 needing an owner mailing address (second home / investment), 1 missing a street. Data entry in Address Review; a few have one-click fills. Also click **Clear old flags** once to retire the 151 leftover review flags.
 - [ ] **Build a Today's Work page.** Combine active Refi Watch records, birthdays, loan anniversaries, address reviews, ownership follow-ups, and manually scheduled actions into one prioritized work queue.
 - [ ] **Add outreach action tracking.** Give birthday and anniversary outreach the same Contacted, Snooze, Dismiss, and Reset workflow available in Refi Watch.
 - [ ] **Add structured client follow-ups.** Store `nextActionAt`, `nextActionType`, `lastContactedAt`, and an outcome alongside the existing dated client notes, and feed due actions into Today's Work.
-- [ ] **Build a data-quality queue.** Surface potential duplicates, missing mailing addresses, incomplete birthdays, malformed phone/email values, and non-standard property types for review and correction.
+- [ ] **Build a data-quality queue.** Same Property (shipped 2026-12-13) already flags mismatched names at a shared address. Still to surface: other potential duplicates, missing mailing addresses, incomplete birthdays, malformed phone/email values, and non-standard property types for review and correction.
 
 - [ ] **Check mobile on a real iPhone.** Emulator testing done; confirm Safari specifics (notch, collapsing toolbar, form Save bar) on her phone.
 
 ### P2
+- [ ] **Suggest name fixes from county records.** Some Verified records match the county owner only through the matcher's spelling tolerance (4 as of 2026-12-13, e.g. a doubled letter or swapped letters in the last name). Show the county spelling in the record with a one-click fix, so labels print the name correctly.
 - [ ] **Alert on missing backups.** Add a Cloud Monitoring alert on the existing email channel when no new file lands in `iramecrm-default-rtdb-backups` for 36 hours, so a stopped backup cannot go unnoticed the way the Sep 13 outage did.
 - [ ] **Quarterly restore drill.** Download the latest backup, unzip it, and confirm the client count matches the app (steps in DOCUMENTATION.md, Restore from a backup).
 - [ ] Normalize non-standard property type values: `Inv` (2 records, treated as investment), plus one `P` and one `R` that look like loan type entered in the wrong field.
