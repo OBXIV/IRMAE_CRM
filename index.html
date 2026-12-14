@@ -478,7 +478,7 @@
     .referral-partners-page[hidden] { display: none !important; }
     .filter-count { font-size: 0.72rem; opacity: 0.65; font-weight: 600; margin-left: 2px; }
     .year-filter-btn.active .filter-count { opacity: 0.9; }
-    .filter-group-action { display: flex; align-items: flex-end; }
+    .filter-group-action { display: flex; align-items: flex-end; flex-shrink: 0; }
     .mailmerge-controls { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; margin: 16px 0; }
     .mailmerge-toggles { display: flex; flex-direction: column; gap: 6px; }
     .mailmerge-summary-grid { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; margin: 16px 0; }
@@ -1668,9 +1668,7 @@
       <button class="filter-chip" id="activeOwnershipChip" onclick="clearOwnershipFilter()"></button>
     </div>
     <div class="filter-group filter-group-action">
-      <button class="btn btn-export" onclick="openMailMergePage()" title="Build a mailing list and export labels / CSV">✉ Mailers</button>
-      <button class="btn btn-export" onclick="openBirthdayPage()" title="Clients with birthdays this month, for outreach calls">🎂 Birthdays</button>
-      <button class="btn btn-export" onclick="openAnniversaryPage()" title="Clients whose loan closing anniversary falls this month">🏠 Anniversaries</button>
+      <button class="btn btn-export" onclick="openTodayPage()" title="Birthdays, anniversaries, refi follow-ups, and reviews for today">📋 Today's Work (<span id="todayWorkButtonCount">0</span>)</button>
     </div>
     <div class="scope-label" id="scopeLabel">Showing: All Years</div>
   </div>
@@ -5430,11 +5428,17 @@
     return TODAY_SECTIONS.reduce((sum, section) => sum + Math.min(bySection[section.key].total, section.batch), 0);
   }
 
+  function setTodayWorkCount(count) {
+    ['todayWorkCount', 'todayWorkButtonCount'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = count;
+    });
+  }
+
   function refreshTodayWork() {
     const view = document.getElementById('todayView');
     if (view && !view.hidden) { renderTodayPage(); return; }
-    const count = document.getElementById('todayWorkCount');
-    if (count && clients.length) count.textContent = todayOpenCount(todaySectionItems());
+    if (clients.length) setTodayWorkCount(todayOpenCount(todaySectionItems()));
   }
 
   function phoneHref(phone) {
@@ -5473,7 +5477,7 @@
     document.getElementById('todayDate').textContent = `${WEEKDAYS_FULL[now.getDay()]}, ${MONTHS_FULL[now.getMonth()]} ${now.getDate()}`;
     const bySection = todaySectionItems();
     const openCount = todayOpenCount(bySection);
-    document.getElementById('todayWorkCount').textContent = openCount;
+    setTodayWorkCount(openCount);
 
     const filters = [{ key: 'all', label: 'All', count: openCount },
       ...TODAY_SECTIONS.map(s => ({ key: s.key, label: s.label, count: Math.min(bySection[s.key].total, s.batch) }))];
@@ -7183,6 +7187,17 @@
     behind: 'Behind the scenes'
   };
   const RELEASE_NOTES = [
+    {
+      id: '2026-12-13-dashboard-today-button',
+      date: '2026-12-13',
+      title: 'Today\'s Work button on the dashboard',
+      summary: [
+        'The Mailers, Birthdays, and Anniversaries buttons beside the filters are now one Today\'s Work button. Those pages are still in the menu.'
+      ],
+      details: [
+        ['improved', 'One Today\'s Work button beside the filters, showing how many items are waiting. Mailers, Birthday Outreach, and Loan Anniversaries open from the menu.']
+      ]
+    },
     {
       id: '2026-12-13-printed-labels-drop-off',
       date: '2026-12-13',

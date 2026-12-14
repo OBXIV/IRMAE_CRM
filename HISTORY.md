@@ -99,6 +99,7 @@ Newest first. Commit hashes are in git; this table is the readable version.
 
 | Date | Change |
 |---|---|
+| 2026-12-13 | Dashboard: the Mailers, Birthdays, and Anniversaries buttons are replaced by one Today's Work button with its item count (those pages stay in the menu); the button group no longer shrinks under the scope label at tablet widths |
 | 2026-12-13 | Printed labels drop off the reprint list: after printing, the label window asks to confirm, then records what each label said (`labelPrintedAs`) and clears hand-added flags. Fixed-name labels return only if the name or address changes again. Undo Last Print reverses a confirm made by mistake |
 | 2026-12-13 | Data cleanup: reprint list cleared (71 hand-added records), stored street addresses converted from ALL CAPS to standard capitalization on the 27 mailer labels whose names were in ALL CAPS (26 changed, one street suffix moved out of the city field), and those 27 added back to the reprint list. No other label in the mailing has an ALL CAPS address |
 | 2026-12-13 | Today's Work page (dashboard card and menu): birthdays and anniversaries in a 3-day-back / 7-day-ahead window with Call, Text, Email and Done / Undo, Refi Watch follow-ups (10 at a time) with Contacted and Snooze, Same Property and new NLOR results (5 at a time) with Looks right and Mark as Sold, and the next 5 Address Review fixes; Skip today per device. Dashboard rate panel is now four cards (2 by 2 on phones). 36 items on Dec 13 data |
