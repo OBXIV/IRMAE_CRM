@@ -1812,6 +1812,7 @@
         <button class="btn btn-export" onclick="exportMailMergeLabels()">⬇ Export Avery 5160 Labels (HTML)</button>
         <button class="btn btn-export" onclick="exportReprintLabels()">⬇ Reprint Labels (<span id="mailReprintCount">0</span>)</button>
         <button class="btn btn-cancel" id="mailClearReprintBtn" onclick="clearReprintAdded()" hidden>Clear Added (<span id="mailClearReprintCount">0</span>)</button>
+        <button class="btn btn-cancel" id="mailUndoPrintBtn" onclick="undoLastLabelPrint()" hidden>Undo Last Print (<span id="mailUndoPrintCount">0</span>)</button>
       </div>
     </div>
     <p class="mailmerge-rule-note" id="mailRuleNote"></p>
@@ -4807,6 +4808,8 @@
         cosignersRemoved: removedCosigners(c).map(standardNameCase),
         preferredNames: owners.filter(p => p.preferred).map(p => standardNameCase(p.first) + ' for ' + standardNameCase(p.legalFirst)),
         manualReprint,
+        reprintLoanIds: loans.filter(loan => loan.reprintLabel).map(loan => loan.id),
+        printedAs: String(c.labelPrintedAs || ''),
         ownerNames: owners.map(p => standardNameCase([p.first, p.last].filter(Boolean).join(' '))),
         first: standardNameCase(owners[0] ? owners[0].first : ''),
         last: standardNameCase(owners[0] ? owners[0].last : ''),
@@ -4855,10 +4858,83 @@
     return r.nameFixed || r.cosignersRemoved.length > 0 || r.preferredNames.length > 0;
   }
 
-  // The reprint list: labels whose names were fixed, plus records checked
-  // Add to reprint list.
+  // What a label says, to tell whether it changed since it was last printed.
+  function labelSignature(r) {
+    return [r.recipient, r.address, r.cityLine].join('|');
+  }
+
+  // The reprint list: records checked Add to reprint list, plus labels whose
+  // names were fixed and that have not been printed as they read now.
   function isOnReprintList(r) {
-    return isLabelNameFixed(r) || r.manualReprint;
+    return r.manualReprint || (isLabelNameFixed(r) && r.printedAs !== labelSignature(r));
+  }
+
+  // Each label window gets a batch; confirming the print in that window marks
+  // its labels printed and takes them off the reprint list.
+  const labelPrintBatches = {};
+  let lastLabelPrint = null;
+
+  function applyClientPathUpdates(updates) {
+    Object.entries(updates).forEach(([path, value]) => {
+      const [id, field] = path.split('/');
+      const c = clients.find(x => x.id === id);
+      if (c) c[field] = value;
+    });
+    invalidateClientViewCache();
+  }
+
+  async function markLabelsPrinted(batchId) {
+    const batch = labelPrintBatches[batchId];
+    if (!batch) return;
+    if (!db || !currentUser) { alert('Please sign in first.'); return; }
+    delete labelPrintBatches[batchId];
+    const now = Date.now();
+    const updates = {};
+    const undo = {};
+    batch.forEach(item => {
+      const c = clients.find(x => x.id === item.id);
+      if (!c) return;
+      undo[c.id + '/labelPrintedAs'] = c.labelPrintedAs ?? null;
+      undo[c.id + '/labelPrintedAt'] = c.labelPrintedAt ?? null;
+      updates[c.id + '/labelPrintedAs'] = item.signature;
+      updates[c.id + '/labelPrintedAt'] = now;
+      updates[c.id + '/updatedAt'] = now;
+      item.reprintLoanIds.forEach(id => {
+        undo[id + '/reprintLabel'] = true;
+        updates[id + '/reprintLabel'] = null;
+        updates[id + '/updatedAt'] = now;
+      });
+    });
+    try {
+      await db.ref(CLIENTS_PATH).update(updates);
+      applyClientPathUpdates(updates);
+      lastLabelPrint = { count: batch.length, undo };
+      if (!document.getElementById('mailMergeView').hidden) renderMailMergePage();
+      showBanner(`${batch.length} ${batch.length === 1 ? 'label' : 'labels'} marked printed.`);
+      setTimeout(hideBanner, 2400);
+    } catch (err) {
+      alert('Could not mark the labels printed. Please try again.');
+      console.error(err);
+    }
+  }
+
+  async function undoLastLabelPrint() {
+    if (!lastLabelPrint) return;
+    if (!db || !currentUser) { alert('Please sign in first.'); return; }
+    const now = Date.now();
+    const updates = { ...lastLabelPrint.undo };
+    new Set(Object.keys(updates).map(path => path.split('/')[0])).forEach(id => { updates[id + '/updatedAt'] = now; });
+    try {
+      await db.ref(CLIENTS_PATH).update(updates);
+      applyClientPathUpdates(updates);
+      lastLabelPrint = null;
+      renderMailMergePage();
+      showBanner('Last print undone. Those labels are back on the reprint list.');
+      setTimeout(hideBanner, 2400);
+    } catch (err) {
+      alert('Could not undo. Please try again.');
+      console.error(err);
+    }
   }
 
   function mailReprintRows(rows) {
@@ -4937,6 +5013,8 @@
     document.getElementById('mail-summary-rentals').textContent = rentalRows.length;
     document.getElementById('mail-rentals-card').classList.toggle('active', mailRentalsOnly);
     document.getElementById('mailReprintCount').textContent = mailReprintRows(rows).length;
+    document.getElementById('mailUndoPrintBtn').hidden = !lastLabelPrint;
+    document.getElementById('mailUndoPrintCount').textContent = lastLabelPrint ? lastLabelPrint.count : 0;
     const addedRecords = clients.filter(c => c.reprintLabel).length;
     document.getElementById('mailClearReprintBtn').hidden = !addedRecords;
     document.getElementById('mailClearReprintCount').textContent = addedRecords;
@@ -5052,6 +5130,8 @@
   function exportMailMergeLabels(selectedRows) {
     const rows = Array.isArray(selectedRows) ? selectedRows : getMailMergeRecords().rows;
     if (!rows.length) { alert('No mailable records to export.'); return; }
+    const batchId = String(Date.now());
+    labelPrintBatches[batchId] = rows.map(r => ({ id: r.id, signature: labelSignature(r), reprintLoanIds: r.reprintLoanIds || [] }));
     const cells = rows.map(r => {
       const nameLines = labelNameLines(r);
       return `
@@ -5077,6 +5157,14 @@
 </style></head><body>
 <div class="toolbar">Avery 5160 layout (3 across, 30 per page). <button onclick="window.print()">Print Labels</button></div>
 <div class="sheet">${cells}</div>
+<script>
+  window.addEventListener('afterprint', function () {
+    setTimeout(function () {
+      if (!window.opener || typeof window.opener.markLabelsPrinted !== 'function') return;
+      if (confirm('Did these ${rows.length} labels print correctly? OK marks them printed, so they come off the reprint list.')) window.opener.markLabelsPrinted('${batchId}');
+    }, 250);
+  });
+<\/script>
 </body></html>`;
     const w = window.open('', '_blank');
     if (w) { w.document.write(html); w.document.close(); }
@@ -7095,6 +7183,19 @@
     behind: 'Behind the scenes'
   };
   const RELEASE_NOTES = [
+    {
+      id: '2026-12-13-printed-labels-drop-off',
+      date: '2026-12-13',
+      title: 'Printed labels leave the reprint list',
+      summary: [
+        'After you print labels, the label window asks if they printed. Click OK and those labels come off the reprint list.'
+      ],
+      details: [
+        ['improved', 'Confirming a print takes those labels off the reprint list, including records you added by hand.'],
+        ['improved', 'A label only comes back if its name or address changes again, for example a new preferred name.'],
+        ['new', 'Undo Last Print on the Mailers page puts the labels back if you clicked OK by mistake.']
+      ]
+    },
     {
       id: '2026-12-13-todays-work',
       date: '2026-12-13',
