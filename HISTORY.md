@@ -99,6 +99,7 @@ Newest first. Commit hashes are in git; this table is the readable version.
 
 | Date | Change |
 |---|---|
+| 2026-12-15 | Mailers get an "Outside Ada & Canyon only" checkbox showing every mailer outside the two verified counties; it and "Ada & Canyon counties only" clear each other |
 | 2026-12-13 | Dashboard charts are clickable: a year column filters to that year, an ownership segment or legend item filters to that status (click again to clear), and the selected or hovered year's numbers show under each chart |
 | 2026-12-13 | Dashboard tiles get small charts: loan volume by year, average rate by year against the market rate, purchases and refinances stacked by year, and a new Ownership Confirmed tile with a status bar. Purchases and Refinances share one tile. Year charts highlight the selected year; all follow the table's filters |
 | 2026-12-13 | The dashboard Refi Watch card opens Today's Work on its Refi Watch section instead of filtering the client table (the full Refi Watch filter is still one click away from that section) |

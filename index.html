@@ -1803,7 +1803,8 @@
         <label class="cosigner-check"><input type="checkbox" id="mailExcludeDeceased" checked onchange="renderMailMergePage()" /> Exclude deceased-only households</label>
         <label class="cosigner-check"><input type="checkbox" id="mailRequireAddress" checked onchange="renderMailMergePage()" /> Require mailing address</label>
         <label class="cosigner-check"><input type="checkbox" id="mailDedupeAddress" onchange="renderMailMergePage()" /> One label per address</label>
-        <label class="cosigner-check"><input type="checkbox" id="mailVerifiableCountiesOnly" checked onchange="renderMailMergePage()" /> Ada &amp; Canyon counties only (where ownership is verified)</label>
+        <label class="cosigner-check"><input type="checkbox" id="mailVerifiableCountiesOnly" checked onchange="toggleMailCountyScope(this)" /> Ada &amp; Canyon counties only (where ownership is verified)</label>
+        <label class="cosigner-check"><input type="checkbox" id="mailOutsideCountiesOnly" onchange="toggleMailCountyScope(this)" /> Outside Ada &amp; Canyon only (all other addresses)</label>
       </div>
     </div>
 
@@ -4773,11 +4774,13 @@
     const requireAddress = document.getElementById('mailRequireAddress')?.checked;
     const dedupe = document.getElementById('mailDedupeAddress')?.checked;
     const countiesOnly = document.getElementById('mailVerifiableCountiesOnly')?.checked;
+    const outsideOnly = !countiesOnly && document.getElementById('mailOutsideCountiesOnly')?.checked;
 
     const seen = new Set();
     const rows = [];
     const heldBack = [];
     let outsideCounties = 0;
+    let insideCounties = 0;
 
     let reprintAdded = 0;
 
@@ -4792,7 +4795,7 @@
         const inScope = loans.some(matchesMailScope);
         const allSold = loans.every(loan => clientOwnership(loan) === 'nlor');
         const anyLiving = loans.some(hasLivingBorrower);
-        const inCounties = !countiesOnly || loans.some(verifiableCounty);
+        const inCounties = countiesOnly ? loans.some(verifiableCounty) : outsideOnly ? !loans.some(verifiableCounty) : true;
         if (inScope && inCounties && !(excludeNlor && allSold) && !(excludeDeceased && !anyLiving)) heldBack.push(loans);
         return;
       }
@@ -4808,8 +4811,13 @@
       const zip = String((mailing ? c.mailingzip : c.zip) || '').trim();
       const hasAddress = !!(address && (city || zip));
       if (!hasAddress && requireAddress) return;
-      if (countiesOnly && !verifiableCounty({ city, zip, county: mailing ? '' : c.county })) {
+      const inVerifiable = !!verifiableCounty({ city, zip, county: mailing ? '' : c.county });
+      if (countiesOnly && !inVerifiable) {
         outsideCounties++;
+        return;
+      }
+      if (outsideOnly && inVerifiable) {
+        insideCounties++;
         return;
       }
 
@@ -4844,7 +4852,14 @@
       });
     });
 
-    return { rows, heldBack, outsideCounties, countiesOnly, reprintAdded };
+    return { rows, heldBack, outsideCounties, countiesOnly, insideCounties, outsideOnly, reprintAdded };
+  }
+
+  // The two county boxes are opposites, so checking one clears the other.
+  function toggleMailCountyScope(input) {
+    const other = input.id === 'mailVerifiableCountiesOnly' ? 'mailOutsideCountiesOnly' : 'mailVerifiableCountiesOnly';
+    if (input.checked) document.getElementById(other).checked = false;
+    renderMailMergePage();
   }
 
   function toggleMailHeldBack() {
@@ -5022,7 +5037,7 @@
         ${esc(btn.label)}
       </button>`).join('');
 
-    const { rows, heldBack, outsideCounties, countiesOnly, reprintAdded } = getMailMergeRecords();
+    const { rows, heldBack, outsideCounties, countiesOnly, insideCounties, outsideOnly, reprintAdded } = getMailMergeRecords();
     document.getElementById('mail-summary-count').textContent = rows.length;
     document.getElementById('mail-summary-missing').textContent = addressReviewQueue('all').length;
     document.getElementById('mail-summary-heldback').textContent = heldBack.length;
@@ -5045,6 +5060,7 @@
       'Labels name the first two living owners who are not co-signers, in standard capitalization, using a preferred name where one is checked.',
       heldBack.length ? `${heldBack.length} ${heldBack.length === 1 ? 'client has' : 'clients have'} neither yet and ${heldBack.length === 1 ? 'is' : 'are'} held back.` : '',
       countiesOnly ? `Showing Ada and Canyon counties only; ${outsideCounties} ${outsideCounties === 1 ? 'mailer' : 'mailers'} elsewhere hidden.` : '',
+      outsideOnly ? `Showing addresses outside Ada and Canyon only; ${insideCounties} ${insideCounties === 1 ? 'mailer' : 'mailers'} in Ada and Canyon hidden.` : '',
       addedNotMailed > 0 ? `${addedNotMailed} ${addedNotMailed === 1 ? 'client' : 'clients'} on the reprint list ${addedNotMailed === 1 ? 'is' : 'are'} not in this mailing (held back or filtered out).` : ''
     ].filter(Boolean).join(' ');
 
@@ -7405,6 +7421,18 @@
     behind: 'Behind the scenes'
   };
   const RELEASE_NOTES = [
+    {
+      id: '2026-12-15-mailers-outside-counties',
+      date: '2026-12-15',
+      title: 'Mailers: addresses outside Ada and Canyon',
+      summary: [
+        'A new "Outside Ada & Canyon only" box on Mailers shows every mailer outside the two counties. It and "Ada & Canyon counties only" are opposites, so checking one unchecks the other.'
+      ],
+      details: [
+        ['new', '"Outside Ada & Canyon only" checkbox on the Mailers page. Labels, the CSV, and the reprint list follow it.'],
+        ['improved', 'The note under the buttons says how many Ada and Canyon mailers are hidden while it is on.']
+      ]
+    },
     {
       id: '2026-12-13-clickable-charts',
       date: '2026-12-13',
